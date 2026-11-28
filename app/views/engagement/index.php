@@ -60,6 +60,11 @@
                     <td><?= e($eng['creator_name']) ?></td>
                     <td><span class="badge <?= statusBadgeClass($eng['status']) ?>"><?= e($eng['status']) ?></span></td>
                     <td class="text-end">
+                        <!-- THÊM NÚT QUÉT TỰ ĐỘNG TẠI ĐÂY -->
+                        <button type="button" class="btn btn-sm btn-danger me-1" onclick="startScan(<?= $eng['engagement_id'] ?>)" title="Quét tự động">
+                            <i class="fa-solid fa-rocket"></i> Quét
+                        </button>
+                        
                         <a href="<?= BASE_URL ?>/index.php?url=engagement/show/<?= $eng['engagement_id'] ?>" class="btn btn-sm btn-outline-primary">
                             <i class="fa-solid fa-eye"></i>
                         </a>
@@ -85,3 +90,54 @@
     </nav>
     <?php endif; ?>
 </div>
+
+<!-- THÊM ĐOẠN JAVASCRIPT NÀY VÀO CUỐI FILE -->
+<script>
+function startScan(engagementId) {
+    // Dùng prompt để nhập URL mục tiêu (tiện cho việc demo)
+    let targetUrl = prompt("Nhập URL hoặc IP mục tiêu cần quét (VD: http://testphp.vulnweb.com):", "http://testphp.vulnweb.com");
+    
+    if (!targetUrl) return; // Nếu người dùng bấm Cancel
+
+    let formData = new FormData();
+    formData.append('engagement_id', engagementId);
+    formData.append('target_url', targetUrl);
+
+    // Cấu hình URL theo đúng Custom Router của bạn
+    let apiUrl = '<?= BASE_URL ?>/index.php?url=scanner/runScan';
+    
+    // Gọi API kích hoạt quét
+    fetch(apiUrl, {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.status === 'success') {
+            alert('🚀 Đã bắt đầu quét ngầm mục tiêu: ' + targetUrl + '. Vui lòng đợi trong giây lát...');
+            
+            // Polling: Cứ 3 giây gọi API check kết quả 1 lần
+            let interval = setInterval(() => {
+                let checkUrl = '<?= BASE_URL ?>/index.php?url=scanner/checkResult/' + engagementId;
+                
+                fetch(checkUrl)
+                .then(res => res.json())
+                .then(result => {
+                    if (result.status === 'completed') {
+                        clearInterval(interval); // Dừng hỏi
+                        alert(`🎉 Quét hoàn tất! Hệ thống đã tự động phát hiện ${result.count} lỗ hổng.`);
+                        window.location.reload(); // Load lại trang để thấy cột FINDINGS tăng lên
+                    }
+                })
+                .catch(err => console.log("Đang chờ quét..."));
+            }, 3000); 
+        } else {
+            alert('Có lỗi xảy ra: ' + data.message);
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert('Lỗi kết nối đến server!');
+    });
+}
+</script>
