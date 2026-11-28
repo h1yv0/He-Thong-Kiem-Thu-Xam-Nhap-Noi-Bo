@@ -48,6 +48,10 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
     volumes:
       - evidence_data:/var/www/html/storage/evidence
+      # [THÊM MỚI] 1. Thư mục chia sẻ kết quả quét giữa Web và Tool container
+      - scan_data:/var/www/html/storage/scans
+      # [THÊM MỚI] 2. Cho phép container Web gọi lệnh Docker (Docker-out-of-Docker)
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       init:
         condition: service_completed_successfully
@@ -62,3 +66,5 @@ services:
 volumes:
   sqlserver_data:
   evidence_data:
+  # [THÊM MỚI] Khai báo volume cho thư mục scans
+  scan_data:
