@@ -60,7 +60,7 @@
                     <td><?= e($eng['creator_name']) ?></td>
                     <td><span class="badge <?= statusBadgeClass($eng['status']) ?>"><?= e($eng['status']) ?></span></td>
                     <td class="text-end">
-                        <!-- THÊM NÚT QUÉT TỰ ĐỘNG TẠI ĐÂY -->
+                        <!-- NÚT QUÉT TỰ ĐỘNG ĐÃ NẰM Ở ĐÂY -->
                         <button type="button" class="btn btn-sm btn-danger me-1" onclick="startScan(<?= $eng['engagement_id'] ?>)" title="Quét tự động">
                             <i class="fa-solid fa-rocket"></i> Quét
                         </button>
@@ -91,13 +91,13 @@
     <?php endif; ?>
 </div>
 
-<!-- THÊM ĐOẠN JAVASCRIPT NÀY VÀO CUỐI FILE -->
+<!-- JAVASCRIPT XỬ LÝ QUÉT -->
 <script>
 function startScan(engagementId) {
-    // Dùng prompt để nhập URL mục tiêu (tiện cho việc demo)
+    // Hiển thị hộp thoại nhập URL mục tiêu
     let targetUrl = prompt("Nhập URL hoặc IP mục tiêu cần quét (VD: http://testphp.vulnweb.com):", "http://testphp.vulnweb.com");
     
-    if (!targetUrl) return; // Nếu người dùng bấm Cancel
+    if (!targetUrl) return; // Dừng nếu người dùng bấm Cancel
 
     let formData = new FormData();
     formData.append('engagement_id', engagementId);
@@ -106,7 +106,7 @@ function startScan(engagementId) {
     // Cấu hình URL theo đúng Custom Router của bạn
     let apiUrl = '<?= BASE_URL ?>/index.php?url=scanner/runScan';
     
-    // Gọi API kích hoạt quét
+    // 1. Gọi API kích hoạt quét
     fetch(apiUrl, {
         method: 'POST',
         body: formData
@@ -116,7 +116,7 @@ function startScan(engagementId) {
         if(data.status === 'success') {
             alert('🚀 Đã bắt đầu quét ngầm mục tiêu: ' + targetUrl + '. Vui lòng đợi trong giây lát...');
             
-            // Polling: Cứ 3 giây gọi API check kết quả 1 lần
+            // 2. Polling: Cứ 3 giây gọi API check kết quả 1 lần
             let interval = setInterval(() => {
                 let checkUrl = '<?= BASE_URL ?>/index.php?url=scanner/checkResult/' + engagementId;
                 

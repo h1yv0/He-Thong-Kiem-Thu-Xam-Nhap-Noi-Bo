@@ -13,14 +13,11 @@ class ScannerController
         }
 
         $outputDir = __DIR__ . '/../../storage/scans';
-        if (!is_dir($outputDir)) {
-            mkdir($outputDir, 0777, true);
-        }
+        if (!is_dir($outputDir)) mkdir($outputDir, 0777, true);
 
         $outputFileName = "scan_{$engagementId}.json";
         $safeTarget = escapeshellarg($targetUrl);
         
-        // Chạy ngầm
         $cmd = "docker run --rm -v {$outputDir}:/output projectdiscovery/nuclei:latest -u {$safeTarget} -json -o /output/{$outputFileName} > /dev/null 2>&1 &";
         shell_exec($cmd);
 
@@ -35,35 +32,40 @@ class ScannerController
             $jsonLines = file($outputFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
             $findings = [];
 
+            // Lấy ID người dùng đang đăng nhập từ Session
+            $userId = $_SESSION['user']['user_id'] ?? 1; 
+
             foreach ($jsonLines as $line) {
                 $data = json_decode($line, true);
                 if ($data && isset($data['info'])) {
+                    
+                    $sev = strtoupper($data['info']['severity']);
+                    if (!in_array($sev, ['CRITICAL','HIGH','MEDIUM','LOW','INFO'])) {
+                        $sev = 'INFO';
+                    }
+
+                    $desc = "Mục tiêu bị ảnh hưởng: " . $data['host'] . "\n\n" . ($data['info']['description'] ?? 'Không có mô tả chi tiết.');
+
                     $findings[] = [
                         'engagement_id' => $engagementId,
+                        'reported_by'   => $userId, 
                         'title'         => $data['info']['name'],
-                        'severity'      => strtoupper($data['info']['severity']),
-                        'description'   => $data['info']['description'] ?? 'Không có mô tả',
-                        'affected_asset'=> $data['host'],
-                        'status'        => 'OPEN',
-                        'created_at'    => date('Y-m-d H:i:s')
+                        'severity'      => $sev,
+                        'description'   => $desc,
+                        'status'        => 'SUBMITTED'
                     ];
                 }
             }
 
             if (!empty($findings)) {
-                // Gọi Model để lưu vào SQL Server (Đảm bảo bạn đã include hoặc autoload Model)
-                require_once __DIR__ . '/../models/FindingModel.php';
                 $model = new FindingModel();
-                
-                // Lưu từng cái một
                 foreach ($findings as $finding) {
-                    $model->insert($finding); 
+                    // Gọi hàm insertFinding vừa tạo ở Bước 1
+                    $model->insertFinding($finding); 
                 }
             }
 
-            // Xóa file sau khi xử lý
             unlink($outputFile);
-
             echo json_encode(['status' => 'completed', 'count' => count($findings)]);
             return;
         }
