@@ -24,7 +24,8 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
-      start_period: 30s
+      # SỬA ĐỔI: Tăng thời gian chờ khởi động của DB lên 60s
+      start_period: 60s 
     restart: unless-stopped
 
   init:
@@ -34,7 +35,8 @@ services:
       <<: *app-environment
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Fill .env first}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-Password123!}
-    command: ["php", "scripts/init-db.php"]
+    # SỬA ĐỔI: Thêm lệnh sleep 20 để đợi SQL Server khôi phục xong hoàn toàn
+    command: ["sh", "-c", "sleep 20 && php scripts/init-db.php"]
     depends_on:
       db:
         condition: service_healthy
@@ -48,9 +50,7 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
     volumes:
       - evidence_data:/var/www/html/storage/evidence
-      # [THÊM MỚI] 1. Thư mục chia sẻ kết quả quét giữa Web và Tool container
       - scan_data:/var/www/html/storage/scans
-      # [THÊM MỚI] 2. Cho phép container Web gọi lệnh Docker (Docker-out-of-Docker)
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       init:
@@ -66,5 +66,4 @@ services:
 volumes:
   sqlserver_data:
   evidence_data:
-  # [THÊM MỚI] Khai báo volume cho thư mục scans
   scan_data:

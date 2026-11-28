@@ -14,8 +14,7 @@ RUN apt-get update \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/* /tmp/microsoft-prod.deb /tmp/pear
 
-# 2. [QUAN TRỌNG NHẤT] Cấp quyền cho user www-data (user chạy Apache/PHP) được dùng Docker
-# Nếu thiếu dòng này, PHP sẽ báo lỗi "Permission Denied" khi gọi tool quét
+# 2. Cấp quyền cho user www-data được dùng Docker
 RUN usermod -aG docker www-data
 
 WORKDIR /var/www/html
@@ -27,6 +26,12 @@ COPY . .
 # 3. Tạo thư mục chứa kết quả quét và phân quyền cho www-data
 RUN mkdir -p storage/evidence storage/scans && chown -R www-data:www-data storage
 
+# 4. Tạo script khởi động để fix quyền Docker socket (Dành cho Docker Desktop trên Windows)
+RUN printf '#!/bin/sh\n\
+chmod 666 /var/run/docker.sock\n\
+apache2-foreground\n' > /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
+
 EXPOSE 80
 
-CMD ["apache2-foreground"]
+# Chạy script thay vì chạy apache trực tiếp
+CMD ["/usr/local/bin/entrypoint.sh"]

@@ -15,10 +15,20 @@ class ScannerController
         $outputDir = __DIR__ . '/../../storage/scans';
         if (!is_dir($outputDir)) mkdir($outputDir, 0777, true);
 
-        $outputFileName = "scan_{$engagementId}.json";
+        $outputFile = $outputDir . "/scan_{$engagementId}.json";
+        $errorFile  = $outputDir . "/scan_{$engagementId}_error.log";
+        $doneFile   = $outputFile . ".done"; // File đánh dấu hoàn thành
+
+        // Dọn dẹp các file cũ nếu có để tránh xung đột
+        @unlink($outputFile);
+        @unlink($errorFile);
+        @unlink($doneFile);
+
         $safeTarget = escapeshellarg($targetUrl);
         
-        $cmd = "docker run --rm -v {$outputDir}:/output projectdiscovery/nuclei:latest -u {$safeTarget} -json -o /output/{$outputFileName} > /dev/null 2>&1 &";
+        // CHẠY NGẦM VÀ TẠO FILE .DONE KHI XONG
+        $cmd = "docker run --rm projectdiscovery/nuclei:latest -u {$safeTarget} -json -silent > {$outputFile} 2> {$errorFile}; touch {$doneFile} &";
+        
         shell_exec($cmd);
 
         echo json_encode(['status' => 'success', 'message' => 'Đã bắt đầu quét ngầm!']);
@@ -26,50 +36,55 @@ class ScannerController
 
     public function checkResult($engagementId = null)
     {
-        $outputFile = __DIR__ . '/../../storage/scans/scan_' . $engagementId . '.json';
+        $outputDir = __DIR__ . '/../../storage/scans';
+        $outputFile = $outputDir . "/scan_{$engagementId}.json";
+        $doneFile   = $outputFile . ".done";
 
-        if (file_exists($outputFile)) {
-            $jsonLines = file($outputFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        // CHỈ XỬ LÝ KHI FILE .DONE XUẤT HIỆN (Tức là Nuclei đã quét xong)
+        if (file_exists($doneFile)) {
+            $jsonLines = file_exists($outputFile) ? file($outputFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
             $findings = [];
 
-            // Lấy ID người dùng đang đăng nhập từ Session
             $userId = $_SESSION['user']['user_id'] ?? 1; 
 
             foreach ($jsonLines as $line) {
                 $data = json_decode($line, true);
-                if ($data && isset($data['info'])) {
-                    
-                    $sev = strtoupper($data['info']['severity']);
-                    if (!in_array($sev, ['CRITICAL','HIGH','MEDIUM','LOW','INFO'])) {
-                        $sev = 'INFO';
-                    }
+                if (!$data || !isset($data['info'])) continue;
 
-                    $desc = "Mục tiêu bị ảnh hưởng: " . $data['host'] . "\n\n" . ($data['info']['description'] ?? 'Không có mô tả chi tiết.');
-
-                    $findings[] = [
-                        'engagement_id' => $engagementId,
-                        'reported_by'   => $userId, 
-                        'title'         => $data['info']['name'],
-                        'severity'      => $sev,
-                        'description'   => $desc,
-                        'status'        => 'SUBMITTED'
-                    ];
+                $sev = strtoupper($data['info']['severity'] ?? 'INFO');
+                if (!in_array($sev, ['CRITICAL','HIGH','MEDIUM','LOW','INFO'])) {
+                    $sev = 'INFO';
                 }
+
+                $desc = "Mục tiêu: " . ($data['host'] ?? $data['matched-at'] ?? 'Unknown') . "\n\n" . ($data['info']['description'] ?? 'Không có mô tả.');
+
+                $findings[] = [
+                    'engagement_id' => $engagementId,
+                    'reported_by'   => $userId, 
+                    'title'         => $data['info']['name'],
+                    'severity'      => $sev,
+                    'description'   => $desc,
+                    'status'        => 'SUBMITTED'
+                ];
             }
 
+            // Lưu vào DB
             if (!empty($findings)) {
                 $model = new FindingModel();
                 foreach ($findings as $finding) {
-                    // Gọi hàm insertFinding vừa tạo ở Bước 1
                     $model->insertFinding($finding); 
                 }
             }
 
-            unlink($outputFile);
+            // Xóa file để dọn dẹp
+            @unlink($outputFile);
+            @unlink($doneFile);
+
             echo json_encode(['status' => 'completed', 'count' => count($findings)]);
             return;
         }
 
+        // Nếu chưa có file .done thì vẫn đang quét
         echo json_encode(['status' => 'running']);
     }
 }

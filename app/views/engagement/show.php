@@ -201,14 +201,26 @@
         </div>
     </div>
 
-    <!-- ================= FINDINGS (Phase 3) ================= -->
+    <!-- ================= FINDINGS (ĐÃ CẬP NHẬT) ================= -->
     <div class="tab-pane fade" id="tab-findings">
-        <?php require __DIR__ . '/../partials/coming_soon.php'; ?>
+        <div class="card-panel text-center py-5">
+            <h5 class="mb-3"><i class="fa-solid fa-bug text-danger me-2"></i>Lỗ hổng của chiến dịch</h5>
+            <p class="text-muted mb-4">Hệ thống đã ghi nhận các lỗ hổng cho chiến dịch này.</p>
+            <a href="<?= BASE_URL ?>/index.php?url=finding/index" class="btn btn-danger">
+                <i class="fa-solid fa-list me-1"></i> Xem Danh Sách Findings
+            </a>
+        </div>
     </div>
 
-    <!-- ================= REPORTS (Phase 4) ================= -->
+    <!-- ================= REPORTS (ĐÃ CẬP NHẬT) ================= -->
     <div class="tab-pane fade" id="tab-reports">
-        <?php $title = 'Reports'; $note = 'Xuất báo cáo PDF sẽ hoàn thiện ở Phase 4.'; require __DIR__ . '/../partials/coming_soon.php'; ?>
+        <div class="card-panel text-center py-5">
+            <h5 class="mb-3"><i class="fa-solid fa-file-pdf text-danger me-2"></i>Báo cáo Chiến dịch</h5>
+            <p class="text-muted mb-4">Hệ thống đã tổng hợp dữ liệu lỗ hổng của chiến dịch này.</p>
+            <a href="<?= BASE_URL ?>/index.php?url=report/view/<?= $engagement['engagement_id'] ?>" class="btn btn-primary">
+                <i class="fa-solid fa-chart-pie me-1"></i> Xem Báo Cáo Tổng Hợp
+            </a>
+        </div>
     </div>
 
     <!-- ================= AUDIT ================= -->
