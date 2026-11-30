@@ -50,8 +50,14 @@
             </thead>
             <tbody>
             <?php foreach ($engagements as $eng): ?>
-                <tr>
-                    <td><?= e($eng['name']) ?></td>
+                <tr style="cursor: pointer;"
+                    onclick="if (!event.target.closest('a, button')) this.querySelector('a').click()">
+                    <td>
+                        <a href="<?= BASE_URL ?>/index.php?url=engagement/show/<?= (int) $eng['engagement_id'] ?>"
+                           class="link-dark fw-semibold text-decoration-none">
+                            <?= e($eng['name']) ?>
+                        </a>
+                    </td>
                     <td><?= e($eng['department']) ?></td>
                     <td><span class="badge bg-secondary"><?= e($eng['test_type']) ?></span></td>
                     <td class="text-nowrap"><?= formatDate($eng['start_date']) ?> &rarr; <?= formatDate($eng['end_date']) ?></td>
@@ -59,15 +65,12 @@
                     <td><?= (int) $eng['finding_count'] ?></td>
                     <td><?= e($eng['creator_name']) ?></td>
                     <td><span class="badge <?= statusBadgeClass($eng['status']) ?>"><?= e($eng['status']) ?></span></td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                         <!-- NÚT QUÉT TỰ ĐỘNG ĐÃ NẰM Ở ĐÂY -->
                         <button type="button" class="btn btn-sm btn-danger me-1" onclick="startScan(<?= $eng['engagement_id'] ?>)" title="Quét tự động">
                             <i class="fa-solid fa-rocket"></i> Quét
                         </button>
                         
-                        <a href="<?= BASE_URL ?>/index.php?url=engagement/show/<?= $eng['engagement_id'] ?>" class="btn btn-sm btn-outline-primary">
-                            <i class="fa-solid fa-eye"></i>
-                        </a>
                     </td>
                 </tr>
             <?php endforeach; ?>

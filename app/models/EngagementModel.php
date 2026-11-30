@@ -39,7 +39,7 @@ class EngagementModel extends Model
         $offset = ($page - 1) * $perPage;
         $sql = "SELECT e.*, u.full_name AS creator_name,
                     (SELECT COUNT(*) FROM scope_items s WHERE s.engagement_id = e.engagement_id AND s.is_excluded = 0) AS scope_count,
-                    (SELECT COUNT(*) FROM findings f WHERE f.engagement_id = e.engagement_id) AS finding_count
+                    (SELECT COUNT(*) FROM findings f WHERE f.engagement_id = e.engagement_id AND f.status <> 'DRAFT') AS finding_count
                 FROM engagements e
                 JOIN users u ON u.user_id = e.created_by
                 WHERE {$whereSql}

@@ -5,11 +5,30 @@
         <span class="text-muted small ms-2"><?= e($engagement['department']) ?> &middot; <?= e($engagement['test_type']) ?></span>
     </div>
     <div class="d-flex gap-2">
+        <?php
+        $canImportResults = RoleMiddleware::can(['PENTESTER'])
+            && in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)
+            && in_array(
+                (int) ($_SESSION['user']['user_id'] ?? 0),
+                array_map('intval', array_column($assignments, 'pentester_id')),
+                true
+            );
+        ?>
         <?php if ($canManage): ?>
             <a href="<?= BASE_URL ?>/index.php?url=engagement/edit/<?= $engagement['engagement_id'] ?>" class="btn btn-outline-primary btn-sm">
                 <i class="fa-solid fa-pen me-1"></i>Sửa
             </a>
         <?php endif; ?>
+        <?php if (RoleMiddleware::can(['PROJECT_MANAGER'])
+            && (int) ($_SESSION['user']['user_id'] ?? 0) === (int) $engagement['created_by']
+            && in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)): ?>
+            <form method="post"
+                  action="<?= e(BASE_URL . '/index.php?url=engagement/close/' . (int) $engagement['engagement_id']) ?>">
+                <?= Csrf::field() ?>
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Đóng Engagement</button>
+            </form>
+        <?php endif; ?>
+
         <?php if ($canSubmit): ?>
             <form method="post" action="<?= BASE_URL ?>/index.php?url=engagement/submitForApproval/<?= $engagement['engagement_id'] ?>"
                   onsubmit="return confirm('Gửi Engagement này đi phê duyệt?');">
@@ -21,18 +40,23 @@
 </div>
 
 <ul class="nav nav-tabs mb-3" role="tablist">
-    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-overview">Overview</button></li>
+    <li class="nav-item"><button class="nav-link<?= $showFindingsTab ? '' : ' active' ?>" data-bs-toggle="tab" data-bs-target="#tab-overview">Overview</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-scope">Scope (<?= count($scopeItems) ?>)</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-assignments">Assignments (<?= count($assignments) ?>)</button></li>
-    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-findings">Findings</button></li>
+    <li class="nav-item"><button class="nav-link<?= $showFindingsTab ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-findings">Findings (<?= count($findings) ?>)</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-reports">Reports</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-audit">Audit</button></li>
 </ul>
 
 <div class="tab-content">
-
     <!-- ================= OVERVIEW ================= -->
-    <div class="tab-pane fade show active" id="tab-overview">
+    <div class="tab-pane fade<?= $showFindingsTab ? '' : ' show active' ?>" id="tab-overview">
+        <?php if ($canImportResults): ?>
+            <div class="d-flex justify-content-end mb-3">
+                <a href="<?= BASE_URL ?>/index.php?url=discoveryImport/index/<?= (int) $engagement['engagement_id'] ?>"
+                   class="btn btn-primary">Nhập ghi nhận từ công cụ</a>
+            </div>
+        <?php endif; ?>
         <div class="card-panel mb-3">
             <div class="row">
                 <div class="col-md-6">
@@ -141,30 +165,53 @@
         <?php if ($canAssign): ?>
         <div class="card-panel mb-3">
             <h6 class="mb-3">Phân công Pentester</h6>
-            <form method="post" action="<?= BASE_URL ?>/index.php?url=assignment/store/<?= $engagement['engagement_id'] ?>" class="row g-2">
+            <form method="post"
+                  action="<?= BASE_URL ?>/index.php?url=assignment/store/<?= (int) $engagement['engagement_id'] ?>"
+                  class="row g-3">
                 <?= Csrf::field() ?>
-                <div class="col-md-5">
-                    <select name="pentester_ids[]" class="form-select form-select-sm" multiple size="4" required>
-                        <?php foreach ($pentesters as $p): ?>
-                            <option value="<?= $p['user_id'] ?>"><?= e($p['full_name']) ?> (<?= e($p['email']) ?>)</option>
+
+                <fieldset class="col-md-6">
+                    <legend class="form-label small fw-semibold">Pentester</legend>
+                    <div class="border rounded p-3" style="max-height: 13rem; overflow-y: auto;">
+                        <?php if ($pentesters === []): ?>
+                            <p class="small text-muted mb-0">Không có Pentester để chọn.</p>
+                        <?php endif; ?>
+
+                        <?php foreach ($pentesters as $pentester): ?>
+                            <?php $pentesterId = (int) $pentester['user_id']; ?>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox"
+                                       id="assignment-pentester-<?= $pentesterId ?>"
+                                       name="pentester_ids[]" value="<?= $pentesterId ?>">
+                                <label class="form-check-label" for="assignment-pentester-<?= $pentesterId ?>">
+                                    <span class="d-block fw-semibold"><?= e($pentester['full_name']) ?></span>
+                                    <span class="d-block small text-muted text-break"><?= e($pentester['email']) ?></span>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+
+                <div class="col-md-3">
+                    <label for="assignment-priority" class="form-label small fw-semibold">Mức ưu tiên</label>
+                    <select id="assignment-priority" name="priority" class="form-select">
+                        <?php foreach ($priorities as $priority): ?>
+                            <option value="<?= e($priority) ?>" <?= $priority === 'MEDIUM' ? 'selected' : '' ?>>
+                                <?= e($priority) ?>
+                            </option>
                         <?php endforeach; ?>
                     </select>
-                    <div class="form-text">Giữ Ctrl (hoặc Cmd) để chọn nhiều Pentester.</div>
                 </div>
+
                 <div class="col-md-3">
-                    <label class="form-label small mb-1">Priority</label>
-                    <select name="priority" class="form-select form-select-sm">
-                        <?php foreach ($priorities as $p): ?>
-                            <option value="<?= e($p) ?>" <?= $p === 'MEDIUM' ? 'selected' : '' ?>><?= e($p) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label for="assignment-deadline" class="form-label small fw-semibold">Hạn hoàn thành</label>
+                    <input id="assignment-deadline" type="date" name="deadline" class="form-control">
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small mb-1">Deadline</label>
-                    <input type="date" name="deadline" class="form-control form-control-sm">
-                </div>
-                <div class="col-md-1 d-flex align-items-end">
-                    <button class="btn btn-danger btn-sm w-100"><i class="fa-solid fa-user-plus"></i></button>
+
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-danger" <?= $pentesters === [] ? 'disabled' : '' ?>>
+                        <i class="fa-solid fa-user-plus me-1" aria-hidden="true"></i> Phân công
+                    </button>
                 </div>
             </form>
         </div>
@@ -187,7 +234,7 @@
                             <form method="post" action="<?= BASE_URL ?>/index.php?url=assignment/destroy/<?= $a['assignment_id'] ?>" class="d-inline"
                                   onsubmit="return confirm('Gỡ phân công này?');">
                                 <?= Csrf::field() ?>
-                                    <button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-user-minus"></i></button>
+                                <button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-user-minus"></i></button>
                             </form>
                         </td>
                         <?php endif; ?>
@@ -201,18 +248,26 @@
         </div>
     </div>
 
-    <!-- ================= FINDINGS (ĐÃ CẬP NHẬT) ================= -->
-    <div class="tab-pane fade" id="tab-findings">
-        <div class="card-panel text-center py-5">
-            <h5 class="mb-3"><i class="fa-solid fa-bug text-danger me-2"></i>Lỗ hổng của chiến dịch</h5>
-            <p class="text-muted mb-4">Hệ thống đã ghi nhận các lỗ hổng cho chiến dịch này.</p>
-            <a href="<?= BASE_URL ?>/index.php?url=finding/index" class="btn btn-danger">
-                <i class="fa-solid fa-list me-1"></i> Xem Danh Sách Findings
-            </a>
+    <!-- ================= FINDINGS ================= -->
+    <div class="tab-pane fade<?= $showFindingsTab ? ' show active' : '' ?>" id="tab-findings">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h5 class="mb-0">Danh sách Findings</h5>
+            <?php if ($canImportResults): ?>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="<?= BASE_URL ?>/index.php?url=pentestResult/index/<?= (int) $engagement['engagement_id'] ?>"
+                       class="btn btn-primary">Nhập kết quả Nuclei</a>
+                    <a href="<?= BASE_URL ?>/index.php?url=finding/create/<?= (int) $engagement['engagement_id'] ?>"
+                       class="btn btn-primary">
+                        <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Tạo Finding
+                    </a>
+                </div>
+            <?php endif; ?>
         </div>
+        <?php $showEngagementColumn = false; ?>
+        <?php require __DIR__ . '/../finding/_table.php'; ?>
     </div>
 
-    <!-- ================= REPORTS (ĐÃ CẬP NHẬT) ================= -->
+    <!-- ================= REPORTS ================= -->
     <div class="tab-pane fade" id="tab-reports">
         <div class="card-panel text-center py-5">
             <h5 class="mb-3"><i class="fa-solid fa-file-pdf text-danger me-2"></i>Báo cáo Chiến dịch</h5>

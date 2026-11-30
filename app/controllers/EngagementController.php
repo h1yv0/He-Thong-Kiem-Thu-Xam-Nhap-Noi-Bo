@@ -134,6 +134,8 @@ class EngagementController extends Controller
             'pageTitle'      => $engagement['name'],
             'breadcrumbs'    => ['Engagement' => 'engagement/index', $engagement['name'] => null],
             'engagement'     => $engagement,
+            'findings'       => (new FindingModel())->visibleFindings($this->currentUser(), $id),
+            'showFindingsTab'=> ($_GET['tab'] ?? null) === 'findings',
             'scopeItems'     => $this->scopeModel->findByEngagement($id),
             'targetTypes'    => ScopeModel::TARGET_TYPES,
             'assignments'    => $this->assignmentModel->findByEngagement($id),
@@ -236,6 +238,70 @@ class EngagementController extends Controller
 
         $this->flash('success', 'Đã gửi Engagement đi phê duyệt.');
         $this->redirect('engagement/show/' . $id);
+    }
+
+    public function close($id): void
+    {
+        RoleMiddleware::require(self::MANAGE_ROLES);
+
+        $engagementId = filter_var($id, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if ($engagementId === false) {
+            http_response_code(404);
+            return;
+        }
+
+        $userId = (int) $this->currentUser()['user_id'];
+        $db = Database::getConnection();
+
+        try {
+            $db->beginTransaction();
+
+            $stmt = $db->prepare(
+                "UPDATE e
+                 SET status = 'CLOSED', updated_at = SYSDATETIME()
+                 FROM dbo.engagements AS e
+                 WHERE e.engagement_id = :id AND e.created_by = :owner
+                   AND e.status IN ('APPROVED', 'IN_PROGRESS')
+                   AND NOT EXISTS (
+                       SELECT 1 FROM dbo.findings AS f WITH (UPDLOCK, HOLDLOCK)
+                       WHERE f.engagement_id = e.engagement_id
+                         AND f.status NOT IN ('CLOSED', 'FALSE_POSITIVE')
+                   )"
+            );
+            $stmt->execute(['id' => $engagementId, 'owner' => $userId]);
+
+            if ($stmt->rowCount() !== 1) {
+                throw new DomainException(
+                    'Chỉ PM phụ trách mới được đóng Engagement đang hoạt động khi các Finding đã xử lý xong.'
+                );
+            }
+
+            AuditHelper::log(
+                $userId,
+                'CLOSE_ENGAGEMENT',
+                'ENGAGEMENT',
+                $engagementId,
+                'Đã đóng Engagement.'
+            );
+            $db->commit();
+            $this->flash('success', 'Đã đóng Engagement.');
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+
+            if (!($exception instanceof DomainException)) {
+                error_log('Close engagement: ' . $exception->getMessage());
+            }
+
+            $this->flash('danger', $exception instanceof DomainException
+                ? $exception->getMessage()
+                : 'Không thể đóng Engagement.');
+        }
+
+        $this->redirect('engagement/show/' . $engagementId);
     }
 
     /** Validation phía server dùng chung cho store() và update() */
