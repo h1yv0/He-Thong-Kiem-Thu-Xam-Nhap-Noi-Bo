@@ -7,6 +7,13 @@ class DiscoveryImportController extends Controller
 
     public function index($id = null): void
     {
+        // Nếu không có ID trên URL, chuyển hướng về danh sách Engagement
+        if ($id === null) {
+            $this->flash('info', 'Vui lòng chọn một Engagement để nhập Discovery.');
+            $this->redirect('engagement/index');
+            return;
+        }
+
         $engagement = $this->assignedEngagement($id);
 
         if ($engagement === null) {
@@ -129,10 +136,6 @@ class DiscoveryImportController extends Controller
         return $this->parseReport($json, (string) ($file['name'] ?? ''), $source, $reportTarget);
     }
 
-    /**
-     * Phân tích nội dung báo cáo đã đọc vào bộ nhớ. Tách khỏi readItems() để
-     * kiểm thử bằng dữ liệu giả mà không cần is_uploaded_file().
-     */
     private function parseReport(string $json, string $fileName, string $source, $reportTarget): array
     {
         if (str_starts_with($json, "\xFF\xFE") || str_starts_with($json, "\xFE\xFF")) {
@@ -148,11 +151,9 @@ class DiscoveryImportController extends Controller
         }
 
         if ($source === 'METASPLOIT' && str_starts_with(ltrim($json, "\xEF\xBB\xBF \r\n\t"), '<')) {
-            // XML không cho phép khoảng trắng hoặc BOM đứng trước khai báo XML đầu tệp.
             return $this->readMetasploitHosts(ltrim($json, "\xEF\xBB\xBF \r\n\t"));
         }
 
-        // json_decode từ chối BOM UTF-8 (thường gặp với tệp xuất từ Windows).
         if (str_starts_with($json, "\xEF\xBB\xBF")) {
             $json = substr($json, 3);
         }
@@ -288,7 +289,6 @@ class DiscoveryImportController extends Controller
             throw new DomainException('PHP chưa có extension DOM để đọc XML.');
         }
 
-        // Chỉ đọc XML UTF-8. Không chấp nhận khai báo DTD hoặc entity.
         if (str_contains($contents, "\0")
             || preg_match('//u', $contents) !== 1
             || preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $contents) === 1

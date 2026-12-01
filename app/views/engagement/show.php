@@ -249,20 +249,33 @@
     </div>
 
     <!-- ================= FINDINGS ================= -->
+        <!-- ================= FINDINGS ================= -->
     <div class="tab-pane fade<?= $showFindingsTab ? ' show active' : '' ?>" id="tab-findings">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
             <h5 class="mb-0">Danh sách Findings</h5>
+            
             <?php if ($canImportResults): ?>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="<?= BASE_URL ?>/index.php?url=pentestResult/index/<?= (int) $engagement['engagement_id'] ?>"
-                       class="btn btn-primary">Nhập kết quả Nuclei</a>
-                    <a href="<?= BASE_URL ?>/index.php?url=finding/create/<?= (int) $engagement['engagement_id'] ?>"
+                    <!-- SỬA: Viết hoa chữ P -->
+                    <a href="<?= BASE_URL ?>/index.php?url=PentestResult/index/<?= (int) $engagement['engagement_id'] ?>"
                        class="btn btn-primary">
+                       <i class="fa-solid fa-upload me-1"></i> Nhập kết quả Nuclei
+                    </a>
+                    
+                    <!-- THÊM MỚI: Nút Nhập Discovery -->
+                    <a href="<?= BASE_URL ?>/index.php?url=DiscoveryImport/index/<?= (int) $engagement['engagement_id'] ?>"
+                       class="btn btn-info text-white">
+                       <i class="fa-solid fa-network-wired me-1"></i> Nhập Discovery
+                    </a>
+
+                    <a href="<?= BASE_URL ?>/index.php?url=finding/create/<?= (int) $engagement['engagement_id'] ?>"
+                       class="btn btn-success">
                         <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Tạo Finding
                     </a>
                 </div>
             <?php endif; ?>
         </div>
+        
         <?php $showEngagementColumn = false; ?>
         <?php require __DIR__ . '/../finding/_table.php'; ?>
     </div>
