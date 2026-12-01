@@ -45,7 +45,9 @@ services:
   web:
     image: pentest-mgmt-php:local
     build: .
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      EVIDENCE_ENCRYPTION_KEY: ${EVIDENCE_ENCRYPTION_KEY:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
     volumes:
