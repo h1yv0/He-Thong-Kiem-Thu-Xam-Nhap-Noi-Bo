@@ -55,4 +55,11 @@ class ApprovalModel extends Model
             'comment'       => $comment,
         ]);
     }
+
+    public function originalApproverId(int $engagementId): ?int
+    {
+        $row = $this->queryOne("SELECT TOP 1 approver_id FROM dbo.engagement_approvals
+            WHERE engagement_id = :id AND decision = 'APPROVED' ORDER BY decided_at, approval_id", ['id' => $engagementId]);
+        return $row === null ? null : (int) $row['approver_id'];
+    }
 }

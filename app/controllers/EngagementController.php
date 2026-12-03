@@ -7,7 +7,7 @@
  * Quyền theo 6 vai trò:
  *   - PROJECT_MANAGER : CRUD Engagement (chỉ sửa khi DRAFT/REJECTED), gửi phê duyệt
  *   - APPROVER        : chỉ xem (thao tác Approve/Reject nằm ở ApprovalController)
- *   - PENTESTER       : chỉ xem Engagement mình được phân công (lọc ở view)
+ *   - PENTESTER       : chỉ xem Engagement mình được phân công
  *   - ASSET_OWNER     : chỉ xem
  *   - STAKEHOLDER     : chỉ xem
  *   - ADMIN           : KHÔNG được truy cập (Admin không tham gia nghiệp vụ Pentest)
@@ -50,9 +50,10 @@ class EngagementController extends Controller
         $page       = max((int) ($_GET['page'] ?? 1), 1);
         $perPage    = 10;
 
-        $result = $this->engagementModel->paginate($status, $department, $page, $perPage);
+        $user = $this->currentUser();
+        $result = $this->engagementModel->paginate($status, $department, $page, $perPage, $user);
 
-        $this->render('engagement/index', [
+        $this->render($user['role_code'] === 'ASSET_OWNER' ? 'engagement/owner_index' : 'engagement/index', [
             'pageTitle'    => 'Engagement',
             'breadcrumbs'  => ['Engagement' => null],
             'engagements'  => $result['data'],
@@ -61,7 +62,7 @@ class EngagementController extends Controller
             'totalPages'   => (int) ceil($result['total'] / $perPage),
             'statusFilter' => $status,
             'deptFilter'   => $department,
-            'departments'  => $this->engagementModel->distinctDepartments(),
+            'departments'  => $this->engagementModel->distinctDepartments($user),
             'statuses'     => EngagementModel::STATUSES,
         ]);
     }
@@ -115,20 +116,45 @@ class EngagementController extends Controller
         RoleMiddleware::require(self::VIEW_ROLES);
         $id = (int) $id;
 
-        $engagement = $this->engagementModel->findDetailed($id);
+        $user = $this->currentUser();
+        $engagement = $this->engagementModel->findDetailed($id, $user);
         if (!$engagement) {
-            $this->flash('danger', 'Không tìm thấy Engagement.');
-            $this->redirect('engagement/index');
+            http_response_code(404);
+            echo 'Không tìm thấy Engagement.';
+            return;
+        }
+        if ($user['role_code'] === 'ASSET_OWNER') {
+            $this->render('engagement/owner_summary', [
+                'pageTitle' => $engagement['name'],
+                'engagement' => $engagement,
+                'workItems' => (new RemediationModel())->workForOwner((int) $user['user_id'], $id),
+            ]);
+            return;
+        }
+        $isManager = $user['role_code'] === 'PROJECT_MANAGER'
+            && EngagementModel::managerId($engagement) === (int) $user['user_id'];
+        $scopeAdditions = match ($user['role_code']) {
+            'PROJECT_MANAGER', 'PENTESTER' => (new ScopeAdditionModel())->history($id),
+            'APPROVER' => (new ScopeAdditionModel())->history($id, (int) $user['user_id']),
+            default => [],
+        };
+        $scopeEvidence = [];
+        $evidenceModel = new ScopeAdditionEvidenceModel();
+        foreach ($scopeAdditions as $addition) {
+            if (ScopeAdditionEvidenceModel::canRead($addition, $engagement, $user)) {
+                $idOfAddition = (int) $addition['addition_id'];
+                $scopeEvidence[$idOfAddition] = $evidenceModel->listFiles($idOfAddition);
+            }
         }
 
         // Truy vết Audit Log liên quan đến Engagement này (kể cả Scope/Assignment con của nó)
         $auditStmt = Database::getConnection()->prepare(
             "SELECT l.*, u.full_name FROM audit_logs l LEFT JOIN users u ON u.user_id = l.user_id
              WHERE (l.object_type = 'ENGAGEMENT' AND l.object_id = :id1)
-                OR l.description LIKE :pattern
+                OR (l.object_type IN ('SCOPE_ITEM', 'ASSIGNMENT') AND l.description + N' ' LIKE :pattern)
              ORDER BY l.created_at DESC"
         );
-        $auditStmt->execute(['id1' => $id, 'pattern' => '%Engagement #' . $id . '%']);
+        $auditStmt->execute(['id1' => $id, 'pattern' => '%Engagement #' . $id . '[^0-9]%']);
 
         $this->render('engagement/show', [
             'pageTitle'      => $engagement['name'],
@@ -136,18 +162,29 @@ class EngagementController extends Controller
             'engagement'     => $engagement,
             'findings'       => (new FindingModel())->visibleFindings($this->currentUser(), $id),
             'showFindingsTab'=> ($_GET['tab'] ?? null) === 'findings',
+            'showScopeTab'   => ($_GET['tab'] ?? null) === 'scope',
             'scopeItems'     => $this->scopeModel->findByEngagement($id),
+            'scopeAdditions' => $scopeAdditions,
+            'scopeEvidence'  => $scopeEvidence,
+            'scopeViewer'    => $user,
+            'canRequestScopeAddition' => (int) $engagement['scope_version'] > 0
+                && in_array($engagement['status'], ScopeAdditionModel::ACTIVE_ENGAGEMENTS, true)
+                && ($isManager || $user['role_code'] === 'PENTESTER'),
             'targetTypes'    => ScopeModel::TARGET_TYPES,
             'assignments'    => $this->assignmentModel->findByEngagement($id),
-            'pentesters'     => $this->assignmentModel->availablePentesters(),
+            'pentesters'     => $isManager ? $this->assignmentModel->availablePentesters() : [],
             'priorities'     => AssignmentModel::PRIORITIES,
             'approvalHistory'=> $this->approvalModel->historyForEngagement($id),
             'auditTrail'     => $auditStmt->fetchAll(),
-            'canManage'      => RoleMiddleware::can(self::MANAGE_ROLES)
+            'isManager'      => $isManager,
+            'reopenBlockReason' => EngagementModel::reopenBlockReason($engagement),
+            'otherManagers'  => $isManager && $engagement['status'] !== 'CLOSED'
+                ? array_filter((new UserModel())->activeProjectManagers(), static fn(array $pm) => (int) $pm['user_id'] !== (int) $user['user_id']) : [],
+            'canManage'      => $isManager
                                  && in_array($engagement['status'], ['DRAFT', 'REJECTED'], true),
-            'canAssign'      => RoleMiddleware::can(self::MANAGE_ROLES)
+            'canAssign'      => $isManager
                                  && in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true),
-            'canSubmit'      => RoleMiddleware::can(self::MANAGE_ROLES)
+            'canSubmit'      => $isManager
                                  && in_array($engagement['status'], ['DRAFT', 'REJECTED'], true),
         ]);
     }
@@ -158,9 +195,10 @@ class EngagementController extends Controller
         $id = (int) $id;
         $engagement = $this->engagementModel->find($id);
 
-        if (!$engagement) {
-            $this->flash('danger', 'Không tìm thấy Engagement.');
-            $this->redirect('engagement/index');
+        if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']) {
+            http_response_code(403);
+            echo 'Chỉ PM đang phụ trách mới có thể sửa Engagement.';
+            return;
         }
         if (!in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
             $this->flash('warning', 'Chỉ có thể sửa Engagement khi ở trạng thái Draft hoặc Rejected.');
@@ -183,7 +221,8 @@ class EngagementController extends Controller
         $id = (int) $id;
 
         $engagement = $this->engagementModel->find($id);
-        if (!$engagement || !in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
+        if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']
+            || !in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
             $this->flash('danger', 'Không thể sửa Engagement ở trạng thái hiện tại.');
             $this->redirect('engagement/show/' . $id);
         }
@@ -220,24 +259,50 @@ class EngagementController extends Controller
         Csrf::verify($this->input('csrf_token', ''));
         $id = (int) $id;
 
-        $engagement = $this->engagementModel->find($id);
-        if (!$engagement || !in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
-            $this->flash('danger', 'Engagement không ở trạng thái có thể gửi phê duyệt.');
-            $this->redirect('engagement/show/' . $id);
+        $db = Database::getConnection();
+        try {
+            $db->beginTransaction();
+            $engagement = $this->engagementModel->lockForUpdate($id);
+            if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']
+                || !in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
+                throw new DomainException('Engagement không ở trạng thái có thể gửi phê duyệt.');
+            }
+            if ($this->engagementModel->countActiveScope($id) === 0) {
+                throw new DomainException('Vui lòng thêm ít nhất 1 Scope Item trước khi gửi phê duyệt.');
+            }
+            $this->engagementModel->updateStatus($id, 'PENDING_APPROVAL');
+            AuditHelper::log($this->currentUser()['user_id'], 'SUBMIT_ENGAGEMENT_FOR_APPROVAL', 'ENGAGEMENT', $id,
+                'Gửi phê duyệt Engagement #' . $id);
+            $db->commit();
+            $this->flash('success', 'Đã gửi Engagement đi phê duyệt.');
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if (!$error instanceof DomainException) error_log('Engagement submission failed: ' . $error->getMessage());
+            $this->flash('danger', $error instanceof DomainException ? $error->getMessage() : 'Không thể gửi Engagement đi phê duyệt.');
         }
-
-        if ($this->engagementModel->countActiveScope($id) === 0) {
-            $this->flash('danger', 'Vui lòng thêm ít nhất 1 Scope Item trước khi gửi phê duyệt.');
-            $this->redirect('engagement/show/' . $id);
-        }
-
-        $this->engagementModel->updateStatus($id, 'PENDING_APPROVAL');
-
-        AuditHelper::log($this->currentUser()['user_id'], 'SUBMIT_ENGAGEMENT_FOR_APPROVAL', 'ENGAGEMENT', $id,
-            'Gửi phê duyệt Engagement #' . $id);
-
-        $this->flash('success', 'Đã gửi Engagement đi phê duyệt.');
         $this->redirect('engagement/show/' . $id);
+    }
+
+    public function transfer($id): void
+    {
+        RoleMiddleware::require(self::MANAGE_ROLES);
+        $id = (int) $id;
+        $userId = (int) $this->currentUser()['user_id'];
+        $next = filter_var($_POST['manager_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $db = Database::getConnection();
+        $db->beginTransaction();
+        try {
+            if ($next === false || !$this->engagementModel->transferManager($id, $userId, $next)) {
+                throw new DomainException('Chỉ PM đang phụ trách được bàn giao cho một PM đang hoạt động.');
+            }
+            AuditHelper::log($userId, 'TRANSFER_ENGAGEMENT', 'ENGAGEMENT', $id, 'Bàn giao cho PM #' . $next . '.');
+            $db->commit();
+            $this->flash('success', 'Đã bàn giao Engagement.');
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            $this->flash('danger', $error instanceof DomainException ? $error->getMessage() : 'Không thể bàn giao Engagement.');
+        }
+        $this->redirect('engagement/index');
     }
 
     public function close($id): void
@@ -258,11 +323,19 @@ class EngagementController extends Controller
         try {
             $db->beginTransaction();
 
+            $engagement = $this->engagementModel->lockForUpdate($engagementId);
+            if (!$engagement || EngagementModel::managerId($engagement) !== $userId) {
+                throw new DomainException('Chỉ PM phụ trách mới được đóng Engagement.');
+            }
+            if ((new ScopeAdditionModel())->pendingExists($engagementId)) {
+                throw new DomainException('Cần xử lý hoặc rút đề xuất bổ sung đang chờ duyệt trước khi đóng Engagement.');
+            }
+
             $stmt = $db->prepare(
                 "UPDATE e
-                 SET status = 'CLOSED', updated_at = SYSDATETIME()
+                 SET closed_from_status = e.status, status = 'CLOSED', updated_at = SYSDATETIME()
                  FROM dbo.engagements AS e
-                 WHERE e.engagement_id = :id AND e.created_by = :owner
+                 WHERE e.engagement_id = :id AND COALESCE(e.managed_by, e.created_by) = :owner
                    AND e.status IN ('APPROVED', 'IN_PROGRESS')
                    AND NOT EXISTS (
                        SELECT 1 FROM dbo.findings AS f WITH (UPDLOCK, HOLDLOCK)
@@ -283,7 +356,7 @@ class EngagementController extends Controller
                 'CLOSE_ENGAGEMENT',
                 'ENGAGEMENT',
                 $engagementId,
-                'Đã đóng Engagement.'
+                'Đã đóng Engagement từ trạng thái ' . $engagement['status'] . '.'
             );
             $db->commit();
             $this->flash('success', 'Đã đóng Engagement.');
@@ -302,6 +375,51 @@ class EngagementController extends Controller
         }
 
         $this->redirect('engagement/show/' . $engagementId);
+    }
+
+    public function reopen($id): void
+    {
+        RoleMiddleware::require(self::MANAGE_ROLES);
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            http_response_code(404);
+            return;
+        }
+
+        $userId = (int) $this->currentUser()['user_id'];
+        $reason = is_string($_POST['reason'] ?? null) ? trim($_POST['reason']) : '';
+        $db = Database::getConnection();
+        try {
+            $db->beginTransaction();
+            $engagement = $this->engagementModel->lockForUpdate($id);
+            if (!$engagement || EngagementModel::managerId($engagement) !== $userId) {
+                $db->rollBack();
+                http_response_code(403);
+                echo 'Chỉ PM đang phụ trách mới được mở lại Engagement.';
+                return;
+            }
+            $blocked = EngagementModel::reopenBlockReason($engagement);
+            if ($blocked !== null) {
+                throw new DomainException($blocked);
+            }
+            if ($reason === '' || !mb_check_encoding($reason, 'UTF-8')
+                || strlen(mb_convert_encoding($reason, 'UTF-16LE', 'UTF-8')) > 800) {
+                throw new DomainException('Nhập lý do mở lại, tối đa 400 ký tự.');
+            }
+
+            $status = EngagementModel::reopenStatus($engagement);
+            $this->engagementModel->update($id, [
+                'status' => $status, 'closed_from_status' => null, 'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            AuditHelper::log($userId, 'REOPEN_ENGAGEMENT', 'ENGAGEMENT', $id, 'Mở lại về ' . $status . '. Lý do: ' . $reason);
+            $db->commit();
+            $this->flash('success', 'Đã mở lại Engagement ở trạng thái ' . $status . '.');
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if (!$error instanceof DomainException) error_log('Reopen engagement: ' . $error->getMessage());
+            $this->flash('danger', $error instanceof DomainException ? $error->getMessage() : 'Không thể mở lại Engagement.');
+        }
+        $this->redirect('engagement/show/' . $id);
     }
 
     /** Validation phía server dùng chung cho store() và update() */

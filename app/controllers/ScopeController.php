@@ -34,12 +34,13 @@ class ScopeController extends Controller
         Csrf::verify($this->input('csrf_token', ''));
         $engagementId = (int) $engagementId;
 
-        $engagement = $this->assertEditable($engagementId);
+        $db = $this->beginScopeEdit($engagementId);
 
         $target = $this->input('target');
         $targetType = $this->input('target_type');
 
         if (empty($target) || !in_array($targetType, ScopeModel::TARGET_TYPES, true)) {
+            $db->rollBack();
             $this->flash('danger', 'Target và Target Type là bắt buộc / không hợp lệ.');
             $this->redirect('engagement/show/' . $engagementId);
         }
@@ -55,6 +56,7 @@ class ScopeController extends Controller
 
         AuditHelper::log($this->currentUser()['user_id'], 'ADD_SCOPE_ITEM', 'SCOPE_ITEM', $scopeId,
             "Thêm Scope Item '{$target}' vào Engagement #{$engagementId}");
+        $db->commit();
 
         $this->flash('success', 'Đã thêm Scope Item.');
         $this->redirect('engagement/show/' . $engagementId);
@@ -72,11 +74,12 @@ class ScopeController extends Controller
             $this->redirect('engagement/index');
         }
 
-        $this->assertEditable((int) $scope['engagement_id']);
+        $db = $this->beginScopeEdit((int) $scope['engagement_id']);
 
         $target = $this->input('target');
         $targetType = $this->input('target_type');
         if (empty($target) || !in_array($targetType, ScopeModel::TARGET_TYPES, true)) {
+            $db->rollBack();
             $this->flash('danger', 'Target và Target Type là bắt buộc / không hợp lệ.');
             $this->redirect('engagement/show/' . $scope['engagement_id']);
         }
@@ -90,6 +93,7 @@ class ScopeController extends Controller
 
         AuditHelper::log($this->currentUser()['user_id'], 'UPDATE_SCOPE_ITEM', 'SCOPE_ITEM', $id,
             "Cập nhật Scope Item #{$id}");
+        $db->commit();
 
         $this->flash('success', 'Đã cập nhật Scope Item.');
         $this->redirect('engagement/show/' . $scope['engagement_id']);
@@ -106,28 +110,33 @@ class ScopeController extends Controller
             $this->redirect('engagement/index');
         }
 
-        $this->assertEditable((int) $scope['engagement_id']);
+        $db = $this->beginScopeEdit((int) $scope['engagement_id']);
         $this->scopeModel->delete($id);
 
         AuditHelper::log($this->currentUser()['user_id'], 'DELETE_SCOPE_ITEM', 'SCOPE_ITEM', $id,
             "Xóa Scope Item #{$id}");
+        $db->commit();
 
         $this->flash('success', 'Đã xóa Scope Item.');
         $this->redirect('engagement/show/' . $scope['engagement_id']);
     }
 
     /** Chặn thao tác nếu Engagement không ở trạng thái cho phép sửa Scope (DRAFT/REJECTED) hoặc đã bị khóa */
-    private function assertEditable(int $engagementId): array
+    private function beginScopeEdit(int $engagementId): PDO
     {
-        $engagement = $this->engagementModel->find($engagementId);
-        if (!$engagement) {
-            $this->flash('danger', 'Không tìm thấy Engagement.');
+        $db = Database::getConnection();
+        $db->beginTransaction();
+        $engagement = $this->engagementModel->lockForUpdate($engagementId);
+        if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']) {
+            $db->rollBack();
+            $this->flash('danger', 'Chỉ PM đang phụ trách được sửa Scope.');
             $this->redirect('engagement/index');
         }
         if (!in_array($engagement['status'], ['DRAFT', 'REJECTED'], true)) {
+            $db->rollBack();
             $this->flash('danger', 'Scope đã bị khóa - chỉ có thể sửa khi Engagement ở trạng thái Draft hoặc Rejected.');
             $this->redirect('engagement/show/' . $engagementId);
         }
-        return $engagement;
+        return $db;
     }
 }

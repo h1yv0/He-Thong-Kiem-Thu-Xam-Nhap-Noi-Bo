@@ -19,8 +19,7 @@
                 <i class="fa-solid fa-pen me-1"></i>Sửa
             </a>
         <?php endif; ?>
-        <?php if (RoleMiddleware::can(['PROJECT_MANAGER'])
-            && (int) ($_SESSION['user']['user_id'] ?? 0) === (int) $engagement['created_by']
+        <?php if ($isManager
             && in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)): ?>
             <form method="post"
                   action="<?= e(BASE_URL . '/index.php?url=engagement/close/' . (int) $engagement['engagement_id']) ?>">
@@ -39,9 +38,26 @@
     </div>
 </div>
 
+<?php if ($isManager && $engagement['status'] === 'CLOSED'): ?>
+    <?php if ($reopenBlockReason === null): ?>
+        <details class="card-panel mb-3">
+            <summary class="fw-semibold">Mở lại Engagement</summary>
+            <form method="post" class="mt-3" action="<?= e(BASE_URL . '/index.php?url=engagement/reopen/' . (int) $engagement['engagement_id']) ?>">
+                <?= Csrf::field() ?>
+                <p class="text-muted small mb-2">Engagement sẽ trở về <?= e(EngagementModel::reopenStatus($engagement)) ?> trong Scope đã phê duyệt.</p>
+                <label for="engagement-reopen-reason" class="form-label">Lý do mở lại</label>
+                <textarea id="engagement-reopen-reason" name="reason" class="form-control mb-2" required maxlength="400" rows="2"></textarea>
+                <button type="submit" class="btn btn-primary btn-sm">Xác nhận mở lại</button>
+            </form>
+        </details>
+    <?php else: ?>
+        <p class="alert alert-secondary py-2"><?= e($reopenBlockReason) ?></p>
+    <?php endif; ?>
+<?php endif; ?>
+
 <ul class="nav nav-tabs mb-3" role="tablist">
-    <li class="nav-item"><button class="nav-link<?= $showFindingsTab ? '' : ' active' ?>" data-bs-toggle="tab" data-bs-target="#tab-overview">Overview</button></li>
-    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-scope">Scope (<?= count($scopeItems) ?>)</button></li>
+    <li class="nav-item"><button class="nav-link<?= $showFindingsTab || $showScopeTab ? '' : ' active' ?>" data-bs-toggle="tab" data-bs-target="#tab-overview">Overview</button></li>
+    <li class="nav-item"><button class="nav-link<?= $showScopeTab ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-scope">Scope (<?= count($scopeItems) ?>)</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-assignments">Assignments (<?= count($assignments) ?>)</button></li>
     <li class="nav-item"><button class="nav-link<?= $showFindingsTab ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-findings">Findings (<?= count($findings) ?>)</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-reports">Reports</button></li>
@@ -50,7 +66,7 @@
 
 <div class="tab-content">
     <!-- ================= OVERVIEW ================= -->
-    <div class="tab-pane fade<?= $showFindingsTab ? '' : ' show active' ?>" id="tab-overview">
+    <div class="tab-pane fade<?= $showFindingsTab || $showScopeTab ? '' : ' show active' ?>" id="tab-overview">
         <?php if ($canImportResults): ?>
             <div class="d-flex justify-content-end mb-3">
                 <a href="<?= BASE_URL ?>/index.php?url=discoveryImport/index/<?= (int) $engagement['engagement_id'] ?>"
@@ -61,6 +77,7 @@
             <div class="row">
                 <div class="col-md-6">
                     <p class="mb-1"><strong>Người tạo:</strong> <?= e($engagement['creator_name']) ?></p>
+                    <p class="mb-1"><strong>PM phụ trách:</strong> <?= e($engagement['manager_name']) ?></p>
                     <p class="mb-1"><strong>Thời gian:</strong> <?= formatDate($engagement['start_date']) ?> &rarr; <?= formatDate($engagement['end_date']) ?></p>
                     <p class="mb-1"><strong>Ngày tạo:</strong> <?= formatDateTime($engagement['created_at']) ?></p>
                 </div>
@@ -70,6 +87,22 @@
                 </div>
             </div>
         </div>
+
+        <?php if ($otherManagers !== []): ?>
+            <form method="post" class="card-panel mb-3" action="<?= e(BASE_URL . '/index.php?url=engagement/transfer/' . (int) $engagement['engagement_id']) ?>">
+                <?= Csrf::field() ?>
+                <label class="form-label" for="manager-id">Bàn giao Engagement cho PM</label>
+                <div class="d-flex gap-2">
+                    <select class="form-select" id="manager-id" name="manager_id" required>
+                        <option value="">Chọn PM đang hoạt động</option>
+                        <?php foreach ($otherManagers as $manager): ?>
+                            <option value="<?= (int) $manager['user_id'] ?>"><?= e($manager['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="btn btn-outline-primary text-nowrap">Bàn giao</button>
+                </div>
+            </form>
+        <?php endif; ?>
 
         <div class="card-panel">
             <h6 class="mb-3">Lịch sử phê duyệt</h6>
@@ -94,7 +127,7 @@
     </div>
 
     <!-- ================= SCOPE ================= -->
-    <div class="tab-pane fade" id="tab-scope">
+    <div class="tab-pane fade<?= $showScopeTab ? ' show active' : '' ?>" id="tab-scope">
         <?php if ($canManage): ?>
         <div class="card-panel mb-3">
             <h6 class="mb-3">Thêm Scope Item</h6>
@@ -129,6 +162,7 @@
         <?php endif; ?>
 
         <div class="card-panel">
+            <h6><?= (int) $engagement['scope_version'] > 0 ? 'Scope có hiệu lực · v' . (int) $engagement['scope_version'] : 'Scope đang lập' ?></h6>
             <div class="table-responsive">
                 <table class="table table-hover align-middle">
                     <thead><tr><th>Target</th><th>Loại</th><th>Mô tả</th><th>Loại trừ</th><th>Khóa</th><?php if ($canManage): ?><th></th><?php endif; ?></tr></thead>
@@ -158,6 +192,7 @@
                 </table>
             </div>
         </div>
+        <?php require __DIR__ . '/scope_additions.php'; ?>
     </div>
 
     <!-- ================= ASSIGNMENTS ================= -->
@@ -221,7 +256,7 @@
 
         <div class="card-panel">
             <table class="table table-hover align-middle">
-                <thead><tr><th>Pentester</th><th>Priority</th><th>Deadline</th><th>Ngày giao</th><?php if (RoleMiddleware::can(['PROJECT_MANAGER'])): ?><th></th><?php endif; ?></tr></thead>
+                <thead><tr><th>Pentester</th><th>Priority</th><th>Deadline</th><th>Ngày giao</th><?php if ($canAssign): ?><th></th><?php endif; ?></tr></thead>
                 <tbody>
                 <?php foreach ($assignments as $a): ?>
                     <tr>
@@ -229,7 +264,7 @@
                         <td><span class="badge bg-secondary"><?= e($a['priority']) ?></span></td>
                         <td><?= formatDate($a['deadline']) ?></td>
                         <td><?= formatDateTime($a['assigned_at']) ?></td>
-                        <?php if (RoleMiddleware::can(['PROJECT_MANAGER'])): ?>
+                        <?php if ($canAssign): ?>
                         <td class="text-end">
                             <form method="post" action="<?= BASE_URL ?>/index.php?url=assignment/destroy/<?= $a['assignment_id'] ?>" class="d-inline"
                                   onsubmit="return confirm('Gỡ phân công này?');">

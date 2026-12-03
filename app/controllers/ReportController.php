@@ -11,7 +11,7 @@ class ReportController extends Controller
         $this->render('report/index', [
             'pageTitle'   => 'Báo cáo An ninh mạng',
             'breadcrumbs' => ['Báo cáo' => null],
-            'engagements' => $reportModel->getEngagementsForReport(),
+            'engagements' => $reportModel->getEngagementsForReport($this->currentUser()),
         ]);
     }
 
@@ -23,9 +23,10 @@ class ReportController extends Controller
             'options' => ['min_range' => 1],
         ]);
 
+        $user = $this->currentUser();
         $engagement = $engagementId === false
             ? null
-            : (new EngagementModel())->find($engagementId);
+            : (new EngagementModel())->findDetailed($engagementId, $user);
 
         if ($engagement === null) {
             $this->flash('danger', 'Không tìm thấy Engagement.');
@@ -43,9 +44,7 @@ class ReportController extends Controller
         );
         $statsStmt->execute(['id' => $engagementId]);
 
-        $user = $this->currentUser();
-        $canViewDetails = $user['role_code'] === 'PROJECT_MANAGER'
-            && (int) $user['user_id'] === (int) $engagement['created_by'];
+        $canViewDetails = $user['role_code'] === 'PROJECT_MANAGER';
 
         $this->render('report/view', [
             'pageTitle'  => 'Báo cáo tổng hợp',

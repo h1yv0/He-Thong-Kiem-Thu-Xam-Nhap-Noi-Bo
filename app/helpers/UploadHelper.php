@@ -23,6 +23,24 @@ class UploadHelper
         return rtrim($config['upload_path'], '/\\') . DIRECTORY_SEPARATOR;
     }
 
+    public static function readEvidence(string $storedPath, string $expectedHash): ?string
+    {
+        $root = realpath(self::evidenceDirectory($storedPath));
+        if ($root === false) return null;
+        $path = realpath($root . DIRECTORY_SEPARATOR . basename($storedPath));
+        if ($path === false || dirname($path) !== $root || !is_file($path) || !is_readable($path)) return null;
+
+        $contents = file_get_contents($path);
+        if ($contents === false) throw new RuntimeException('Không thể đọc tệp bằng chứng.');
+        if (str_ends_with($storedPath, '.enc')) {
+            $contents = EvidenceCrypto::decrypt($contents);
+        }
+        if (!hash_equals($expectedHash, hash('sha256', $contents))) {
+            throw new RuntimeException('Tệp bằng chứng không còn khớp với SHA-256 đã lưu.');
+        }
+        return $contents;
+    }
+
     /**
      * @return array{success:bool, file_name?:string, file_path?:string, file_type?:string,
      *               file_size?:int, sha256?:string, error?:string}

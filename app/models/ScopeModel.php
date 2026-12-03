@@ -23,6 +23,12 @@ class ScopeModel extends Model
         );
     }
 
+    public function containsTarget(int $engagementId, string $target): bool
+    {
+        return $this->queryOne('SELECT TOP 1 scope_id FROM dbo.scope_items WHERE engagement_id = :id AND LOWER(target) = LOWER(:target)',
+            ['id' => $engagementId, 'target' => $target]) !== null;
+    }
+
     /** Khóa (hoặc mở khóa) toàn bộ scope item của 1 Engagement - gọi khi Approve/Reject */
     public function setLockedForEngagement(int $engagementId, bool $locked): void
     {

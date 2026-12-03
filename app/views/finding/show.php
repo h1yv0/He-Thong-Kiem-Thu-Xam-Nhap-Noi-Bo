@@ -41,6 +41,7 @@ $canEdit = isset($statusActions['SUBMITTED']);
     </p>
 
     <p><strong>Engagement:</strong> <?= e($finding['eng_name']) ?></p>
+    <p><strong>Tài sản bị ảnh hưởng:</strong> <?= e($finding['affected_target'] ?? 'Chưa ghi nhận') ?></p>
 
     <p>
         <strong>Mô tả:</strong><br>
@@ -51,6 +52,10 @@ $canEdit = isset($statusActions['SUBMITTED']);
         <strong>Trạng thái:</strong>
         <span class="badge bg-secondary"><?= e($finding['status']) ?></span>
     </p>
+
+    <?php if (!empty($finding['recommendation'])): ?>
+        <p><strong>Khuyến nghị khắc phục</strong><br><?= nl2br(e($finding['recommendation'])) ?></p>
+    <?php endif; ?>
 
     <section aria-labelledby="finding-evidence-heading">
         <div id="finding-evidence-heading"><strong>Bằng chứng:</strong></div>

@@ -35,14 +35,17 @@ class DashboardController extends Controller
                 break;
 
             case 'PROJECT_MANAGER':
-                $stmt = $db->query(
-                    "SELECT
-                        (SELECT COUNT(*) FROM engagements WHERE status = 'IN_PROGRESS') AS running,
-                        (SELECT COUNT(*) FROM engagements WHERE status = 'PENDING_APPROVAL') AS pending_approval,
-                        (SELECT COUNT(DISTINCT pentester_id) FROM pentester_assignments) AS pentesters_working,
-                        (SELECT COUNT(*) FROM findings WHERE status = 'SUBMITTED') AS unconfirmed_findings,
-                        (SELECT COUNT(*) FROM reports) AS total_reports"
+                [$visibility, $params] = EngagementModel::visibility($this->currentUser());
+                $stmt = $db->prepare(
+                    "WITH visible AS (SELECT e.engagement_id, e.status FROM dbo.engagements e WHERE {$visibility})
+                    SELECT
+                        (SELECT COUNT(*) FROM visible WHERE status = 'IN_PROGRESS') AS running,
+                        (SELECT COUNT(*) FROM visible WHERE status = 'PENDING_APPROVAL') AS pending_approval,
+                        (SELECT COUNT(DISTINCT a.pentester_id) FROM dbo.pentester_assignments a JOIN visible e ON e.engagement_id = a.engagement_id) AS pentesters_working,
+                        (SELECT COUNT(*) FROM dbo.findings f JOIN visible e ON e.engagement_id = f.engagement_id WHERE f.status = 'SUBMITTED') AS unconfirmed_findings,
+                        (SELECT COUNT(*) FROM dbo.reports r JOIN visible e ON e.engagement_id = r.engagement_id) AS total_reports"
                 );
+                $stmt->execute($params);
                 $this->render('dashboard/project_manager', [
                     'pageTitle' => 'Project Manager Dashboard',
                     'cards' => $stmt->fetch(),
@@ -64,15 +67,22 @@ class DashboardController extends Controller
                 break;
 
             case 'PENTESTER':
-                $userId = $this->currentUser()['user_id'];
+                $user = $this->currentUser();
+                [$visibility, $params] = EngagementModel::visibility($user);
+                [$findingScope, $findingParams] = FindingModel::pentesterFindingScope((int) $user['user_id']);
                 $stmt = $db->prepare(
-                    "SELECT
-                        (SELECT COUNT(*) FROM pentester_assignments WHERE pentester_id = :uid1) AS assigned_tasks,
-                        (SELECT COUNT(*) FROM findings WHERE reported_by = :uid2 AND status = 'DRAFT') AS findings_draft,
-                        (SELECT COUNT(*) FROM findings WHERE reported_by = :uid3 AND status = 'CONFIRMED') AS findings_confirmed,
-                        (SELECT COUNT(*) FROM remediations WHERE status = 'FIXED' AND retest_result IS NULL) AS retest_waiting"
+                    "WITH visible AS (SELECT e.engagement_id, e.status FROM dbo.engagements e WHERE {$visibility}),
+                          visible_findings AS (SELECT f.* FROM dbo.findings f JOIN visible e ON e.engagement_id = f.engagement_id WHERE {$findingScope})
+                     SELECT
+                        (SELECT COUNT(*) FROM visible) AS assigned_tasks,
+                        (SELECT COUNT(*) FROM visible_findings WHERE status = 'DRAFT') AS findings_draft,
+                        (SELECT COUNT(*) FROM visible_findings WHERE status = 'CONFIRMED') AS findings_confirmed,
+                        (SELECT COUNT(*) FROM visible_findings f JOIN dbo.remediations r ON r.finding_id = f.finding_id
+                            JOIN visible e ON e.engagement_id = f.engagement_id
+                         WHERE e.status IN ('APPROVED', 'IN_PROGRESS') AND f.status = 'READY_FOR_RETEST'
+                           AND r.retest_result IS NULL AND COALESCE(f.retest_assigned_to, f.reported_by) = :retest_user) AS retest_waiting"
                 );
-                $stmt->execute(['uid1' => $userId, 'uid2' => $userId, 'uid3' => $userId]);
+                $stmt->execute($params + $findingParams + ['retest_user' => (int) $user['user_id']]);
                 $this->render('dashboard/pentester', [
                     'pageTitle' => 'Pentester Dashboard',
                     'cards' => $stmt->fetch(),
@@ -80,18 +90,9 @@ class DashboardController extends Controller
                 break;
 
             case 'ASSET_OWNER':
-                $userId = $this->currentUser()['user_id'];
-                $stmt = $db->prepare(
-                    "SELECT
-                        (SELECT COUNT(*) FROM remediations WHERE asset_owner_id = :uid1 AND status = 'IN_PROGRESS') AS findings_open,
-                        (SELECT COUNT(*) FROM remediations WHERE asset_owner_id = :uid2 AND status = 'FIXED' AND retest_result IS NULL) AS ready_for_retest,
-                        (SELECT COUNT(*) FROM remediations WHERE asset_owner_id = :uid3 AND retest_result = 'PASS') AS fixed_total,
-                        (SELECT COUNT(*) FROM remediations WHERE asset_owner_id = :uid4 AND retest_result = 'FAIL') AS failed_retest"
-                );
-                $stmt->execute(['uid1' => $userId, 'uid2' => $userId, 'uid3' => $userId, 'uid4' => $userId]);
                 $this->render('dashboard/asset_owner', [
-                    'pageTitle' => 'Asset Owner Dashboard',
-                    'cards' => $stmt->fetch(),
+                    'pageTitle' => 'Việc khắc phục của tôi',
+                    'workItems' => (new RemediationModel())->workForOwner((int) $this->currentUser()['user_id']),
                 ]);
                 break;
 

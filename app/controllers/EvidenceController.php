@@ -111,7 +111,7 @@ class EvidenceController extends Controller
 
     public function download($id): void
     {
-        RoleMiddleware::require(['PENTESTER', 'PROJECT_MANAGER']);
+        RoleMiddleware::require(['PENTESTER', 'PROJECT_MANAGER', 'ASSET_OWNER']);
 
         $evidenceId = filter_var($id, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1],
@@ -133,53 +133,15 @@ class EvidenceController extends Controller
         }
 
         $user = $this->currentUser();
-        $userId = (int) $user['user_id'];
-        $engagementId = (int) $finding['engagement_id'];
-
-        if ($user['role_code'] === 'PENTESTER') {
-            $allowed = (new AssignmentModel())->isAlreadyAssigned($engagementId, $userId);
-        } else {
-            $engagement = (new EngagementModel())->find($engagementId);
-            $allowed = $engagement !== null
-                && (int) $engagement['created_by'] === $userId;
-        }
-
-        if ($finding['status'] === 'DRAFT') {
-            $allowed = $allowed
-                && $user['role_code'] === 'PENTESTER'
-                && (int) $finding['reported_by'] === $userId;
-        }
-
-        if (!$allowed) {
+        if (($user['role_code'] === 'ASSET_OWNER' && !(bool) $evidence['asset_owner_shared'])
+            || (new FindingModel())->visibleFindings($user, findingId: (int) $finding['finding_id']) === []) {
             http_response_code(403);
             require __DIR__ . '/../views/errors/403.php';
             return;
         }
 
-        $storedPath = $evidence['file_path'];
-        $root = realpath(UploadHelper::evidenceDirectory($storedPath));
-        $path = $root === false
-            ? false
-            : realpath($root . DIRECTORY_SEPARATOR . basename($storedPath));
-
-        if ($path === false || dirname($path) !== $root || !is_file($path) || !is_readable($path)) {
-            http_response_code(404);
-            echo 'Không tìm thấy tệp bằng chứng.';
-            return;
-        }
-
-        $contents = file_get_contents($path);
-
-        if ($contents === false) {
-            http_response_code(500);
-            echo 'Không thể đọc tệp bằng chứng.';
-            return;
-        }
-
         try {
-            if (str_ends_with($storedPath, '.enc')) {
-                $contents = EvidenceCrypto::decrypt($contents);
-            }
+            $contents = UploadHelper::readEvidence($evidence['file_path'], $evidence['sha256_hash']);
         } catch (RuntimeException $exception) {
             error_log($exception->getMessage());
             http_response_code(500);
@@ -187,9 +149,9 @@ class EvidenceController extends Controller
             return;
         }
 
-        if (!hash_equals($evidence['sha256_hash'], hash('sha256', $contents))) {
-            http_response_code(500);
-            echo 'Tệp bằng chứng không còn khớp với SHA-256 đã lưu.';
+        if ($contents === null) {
+            http_response_code(404);
+            echo 'Không tìm thấy tệp bằng chứng.';
             return;
         }
 

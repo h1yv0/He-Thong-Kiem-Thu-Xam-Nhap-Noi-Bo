@@ -2,8 +2,6 @@
 
 Bản Phase 2 được bổ sung Docker cho PHP/Apache và SQL Server. Phục vụ đồ án và demo local: lập kế hoạch, phạm vi kiểm thử, phê duyệt, phân công Pentester, dashboard và audit log.
 
-**Tình trạng kiểm chứng:** cấu trúc YAML/Compose, thứ tự khởi động, tách secrets, form CSRF, đường dẫn assets và phần tách schema đã qua kiểm tra tĩnh; chưa chạy build Docker hoặc kiểm thử PHP + SQL Server tích hợp trong môi trường chuẩn bị gói này. Chạy các bước kiểm tra bên dưới trên máy có Docker Desktop trước khi demo.
-
 ## Chạy nhanh trên Windows bằng Docker
 
 Yêu cầu: máy Windows x64, Docker Desktop đang chạy **Linux containers**, WSL 2 hoạt động. Nên dành ít nhất 4 GB RAM cho môi trường Docker chạy SQL Server và PHP; lần build đầu cần Internet. Không cần cài PHP, XAMPP, SQL Server hay SSMS riêng trên Windows.
@@ -37,7 +35,7 @@ Kết quả mong đợi: `db` healthy, `init` Exited (0), `web` healthy. `init` 
 | `web` | PHP 8.3 + Apache + PDO_SQLSRV + ODBC 18; document root là `public`; chỉ mở cổng web trên loopback |
 | `mailpit` | Hộp thư SMTP thử nghiệm nhận email đặt lại mật khẩu, giao diện trên loopback |
 
-SQL Server không publish cổng ra Windows theo mặc định. PHP kết nối bằng hostname dịch vụ `db:1433`, không phải `localhost`. Web không giữ mật khẩu `sa`. Thư mục chuẩn bị cho bằng chứng nằm ngoài document root và dùng volume riêng; module Evidence vẫn chưa triển khai hoàn chỉnh.
+SQL Server không publish cổng ra Windows theo mặc định. PHP kết nối bằng hostname dịch vụ `db:1433`. Bằng chứng tải lên được mã hóa và lưu trong volume riêng ngoài document root.
 
 SQL Server Developer dùng cho phát triển/thử nghiệm. Cấu hình này là demo local, chưa phải cấu hình triển khai production.
 
@@ -106,11 +104,11 @@ Hoặc `docker compose down` rồi `docker compose up -d`. Volume vẫn giữ d�
 
 ## Chức năng hiện có và giới hạn
 
-Có đăng nhập, quản lý người dùng, dashboard sáu vai trò, Engagement, Scope, phê duyệt, phân công và audit. Chưa có CRUD Findings, Evidence, khắc phục/Retest, đóng Engagement hoặc xuất Reports. Một số menu Findings/Reports còn dẫn tới controller chưa tồn tại. Dashboard có số liệu seed, không phải kết quả từ module đã hoàn thiện.
+Project có đăng nhập, quản trị tài khoản, dashboard sáu vai trò, Engagement, Scope và duyệt bổ sung Scope, phân công, Finding, bằng chứng, khắc phục, retest, đóng hoặc mở lại Engagement, báo cáo và audit.
 
-Phòng ban hiện là trường văn bản `department`, có lọc/thống kê. Chưa có bảng phòng ban chuẩn hóa hoặc phân quyền theo từng engagement/phòng ban. Pentester/Asset Owner/Stakeholder vẫn có thể xem Engagement ngoài phạm vi nghiệp vụ mong muốn. Không sử dụng dữ liệu pentest thật hoặc triển khai công khai trước khi hoàn thiện các kiểm soát này.
+Phòng ban được lưu dưới dạng văn bản. Quyền PM dựa trên người tạo hoặc người đang phụ trách Engagement. Pentester vào đợt được phân công. Asset Owner xem tóm tắt Engagement chứa việc được giao và bằng chứng mà PM đã chia sẻ cho Finding đó.
 
-Seed có dữ liệu chỉ phục vụ hiển thị: file Evidence không tồn tại thật, có Findings ở đợt chưa duyệt và khắc phục gán mẫu chưa đúng phòng ban.
+Các tệp bằng chứng tham chiếu trong dữ liệu seed phục vụ minh họa. Để thử tải lên và tải xuống, dùng tệp mẫu do bạn đính kèm vào một Finding thử nghiệm.
 
 ## Các sửa đổi trong gói Docker
 
@@ -124,7 +122,7 @@ Seed có dữ liệu chỉ phục vụ hiển thị: file Evidence không tồn 
 - Web dùng login riêng, cấm sửa/xóa Audit Log bằng login ứng dụng.
 - Thêm healthcheck DB/web, bootstrap một lần, Docker volumes, script setup và smoke test.
 
-Chưa khắc phục toàn bộ lỗi nghiệp vụ/bảo mật: thiếu transaction cho quyết định phê duyệt và kiểm tra quyền trên từng đối tượng; backend phân công chưa xác minh đầy đủ role/status người nhận. Một số xóa user có thể bị FK chặn, nên dùng khóa tài khoản để giữ lịch sử.
+Các tài khoản đã được tham chiếu trong hồ sơ nghiệp vụ có thể bị khóa ngoại chặn khi xóa. Khóa tài khoản sẽ giữ được lịch sử liên quan.
 
 ## Push lên GitHub của huyvo13032005
 

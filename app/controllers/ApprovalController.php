@@ -34,6 +34,7 @@ class ApprovalController extends Controller
             'pageTitle'   => 'Chờ phê duyệt',
             'breadcrumbs' => ['Chờ phê duyệt' => null],
             'pending'     => $this->approvalModel->pendingEngagements($department),
+            'scopeAdditions' => (new ScopeAdditionModel())->pendingForApprover((int) $this->currentUser()['user_id'], $department),
             'departments' => $this->engagementModel->distinctDepartments(),
             'deptFilter'  => $department,
         ]);
@@ -41,58 +42,52 @@ class ApprovalController extends Controller
 
     public function approve($id): void
     {
-        RoleMiddleware::require(['APPROVER']);
-        Csrf::verify($this->input('csrf_token', ''));
-        $id = (int) $id;
-
-        $engagement = $this->engagementModel->find($id);
-        if (!$engagement || $engagement['status'] !== 'PENDING_APPROVAL') {
-            $this->flash('danger', 'Engagement không ở trạng thái chờ phê duyệt.');
-            $this->redirect('approval/index');
-        }
-
-        $comment = $this->input('comment', '');
-
-        $this->engagementModel->updateStatus($id, 'APPROVED');
-        $this->scopeModel->setLockedForEngagement($id, true); // khóa Scope sau khi Approve
-
-        $this->approvalModel->recordDecision($id, $this->currentUser()['user_id'], 'APPROVED', $comment);
-
-        AuditHelper::log($this->currentUser()['user_id'], 'APPROVE_ENGAGEMENT', 'ENGAGEMENT', $id,
-            'Phê duyệt Engagement #' . $id . (empty($comment) ? '' : " - Comment: {$comment}"));
-
-        $this->flash('success', 'Đã phê duyệt Engagement. Scope đã được khóa.');
-        $this->redirect('approval/index');
+        $this->decideInitial((int) $id, true);
     }
 
     public function reject($id): void
     {
+        $this->decideInitial((int) $id, false);
+    }
+
+    private function decideInitial(int $id, bool $approved): void
+    {
         RoleMiddleware::require(['APPROVER']);
-        Csrf::verify($this->input('csrf_token', ''));
-        $id = (int) $id;
-
-        $engagement = $this->engagementModel->find($id);
-        if (!$engagement || $engagement['status'] !== 'PENDING_APPROVAL') {
-            $this->flash('danger', 'Engagement không ở trạng thái chờ phê duyệt.');
-            $this->redirect('approval/index');
-        }
-
-        $comment = $this->input('comment', '');
-        if (empty($comment)) {
+        $comment = is_string($_POST['comment'] ?? null) ? trim($_POST['comment']) : '';
+        if (!$approved && $comment === '') {
             $this->flash('danger', 'Vui lòng nhập lý do từ chối.');
             $this->redirect('approval/index');
         }
-
-        $this->engagementModel->updateStatus($id, 'REJECTED');
-        // Scope KHÔNG bị khóa khi Reject - Project Manager cần sửa lại và gửi duyệt lại
-        $this->scopeModel->setLockedForEngagement($id, false);
-
-        $this->approvalModel->recordDecision($id, $this->currentUser()['user_id'], 'REJECTED', $comment);
-
-        AuditHelper::log($this->currentUser()['user_id'], 'REJECT_ENGAGEMENT', 'ENGAGEMENT', $id,
-            "Từ chối Engagement #{$id} - Lý do: {$comment}");
-
-        $this->flash('warning', 'Đã từ chối Engagement.');
+        if (!mb_check_encoding($comment, 'UTF-8') || strlen(mb_convert_encoding($comment, 'UTF-16LE', 'UTF-8')) > 1000) {
+            $this->flash('danger', 'Ghi chú phê duyệt tối đa 500 ký tự.');
+            $this->redirect('approval/index');
+        }
+        $db = Database::getConnection();
+        try {
+            $db->beginTransaction();
+            $engagement = $this->engagementModel->lockForUpdate($id);
+            if (!$engagement || $engagement['status'] !== 'PENDING_APPROVAL') {
+                throw new DomainException('Engagement không ở trạng thái chờ phê duyệt.');
+            }
+            if ($approved && $this->engagementModel->countActiveScope($id) === 0) {
+                throw new DomainException('Engagement chưa có target trong phạm vi cần duyệt.');
+            }
+            $decision = $approved ? 'APPROVED' : 'REJECTED';
+            $this->engagementModel->update($id, [
+                'status' => $decision, 'scope_version' => $approved ? 1 : 0, 'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            $this->scopeModel->setLockedForEngagement($id, $approved);
+            $actor = (int) $this->currentUser()['user_id'];
+            $this->approvalModel->recordDecision($id, $actor, $decision, $comment);
+            AuditHelper::log($actor, $approved ? 'APPROVE_ENGAGEMENT' : 'REJECT_ENGAGEMENT', 'ENGAGEMENT', $id,
+                $approved ? 'Phê duyệt Engagement và khóa Scope v1.' : 'Từ chối Engagement. Xem lịch sử để biết lý do.');
+            $db->commit();
+            $this->flash($approved ? 'success' : 'warning', $approved ? 'Đã phê duyệt Engagement và khóa Scope v1.' : 'Đã từ chối Engagement.');
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if (!$error instanceof DomainException) error_log('Engagement approval failed: ' . $error->getMessage());
+            $this->flash('danger', $error instanceof DomainException ? $error->getMessage() : 'Không thể lưu quyết định.');
+        }
         $this->redirect('approval/index');
     }
 }

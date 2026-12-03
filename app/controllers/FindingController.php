@@ -148,6 +148,8 @@ class FindingController extends Controller
     $returnUrl = $existingId === null ? 'finding/create/' . $engagementId : 'finding/edit/' . $existingId;
     $title = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
     $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : '';
+    $recommendationInput = $_POST['recommendation'] ?? null;
+    $recommendation = is_string($recommendationInput) ? trim($recommendationInput) : '';
     $severity = $_POST['severity'] ?? null;
     $target = is_string($_POST['target'] ?? null) ? trim($_POST['target']) : '';
     $selectedIds = $existingId === null ? [] : ($_POST['remove_evidence_ids'] ?? []);
@@ -169,6 +171,11 @@ class FindingController extends Controller
         $this->flash('danger', 'Điền tiêu đề tối đa 100 ký tự, mô tả tối đa 4.000 ký tự và chọn mức độ.');
         $this->redirect($returnUrl);
         return;
+    }
+    if (($recommendationInput !== null && !is_string($recommendationInput))
+        || preg_match('/\A[^\x00]{0,4000}\z/us', $recommendation) !== 1) {
+        $this->flash('danger', 'Khuyến nghị khắc phục tối đa 4.000 ký tự.');
+        $this->redirect($returnUrl);
     }
 
     $scopeId = null;
@@ -217,7 +224,8 @@ class FindingController extends Controller
         if ($existingId !== null) {
             $update = $db->prepare(
                 "UPDATE dbo.findings
-                 SET title = :title, description = :description, severity = :severity, updated_at = SYSDATETIME()
+                 SET title = :title, description = :description, severity = :severity, updated_at = SYSDATETIME(),
+                     recommendation = CASE WHEN :has_recommendation = 1 THEN :recommendation ELSE recommendation END
                  OUTPUT INSERTED.finding_id
                  WHERE finding_id = :id AND reported_by = :reporter AND status = 'DRAFT'
                    AND EXISTS (
@@ -231,6 +239,8 @@ class FindingController extends Controller
             $update->execute([
                 'title' => $title,
                 'description' => $description,
+                'has_recommendation' => $recommendationInput === null ? 0 : 1,
+                'recommendation' => $recommendation === '' ? null : $recommendation,
                 'severity' => $severity,
                 'id' => $existingId,
                 'reporter' => $userId,
@@ -241,9 +251,9 @@ class FindingController extends Controller
         } else {
             $insert = $db->prepare(
                 "INSERT INTO dbo.findings
-                    (engagement_id, scope_id, reported_by, title, description, severity, status)
+                    (engagement_id, scope_id, reported_by, title, description, recommendation, severity, status)
                  OUTPUT INSERTED.finding_id
-                 VALUES (:engagement, :scope, :reporter, :title, :description, :severity, 'DRAFT')"
+                 VALUES (:engagement, :scope, :reporter, :title, :description, :recommendation, :severity, 'DRAFT')"
             );
             $insert->execute([
                 'engagement' => $engagementId,
@@ -251,6 +261,7 @@ class FindingController extends Controller
                 'reporter' => $userId,
                 'title' => $title,
                 'description' => $description,
+                'recommendation' => $recommendation === '' ? null : $recommendation,
                 'severity' => $severity,
             ]);
 
@@ -365,7 +376,8 @@ class FindingController extends Controller
         $this->render('finding/show', [
             'pageTitle'     => 'Chi tiết Finding',
             'finding'       => $finding,
-            'evidences'     => (new EvidenceModel())->getByFindingId($findingId),
+            'evidences'     => $this->currentRole() === 'APPROVER' ? []
+                : (new EvidenceModel())->getByFindingId($findingId, $this->currentRole() === 'ASSET_OWNER'),
             'statusActions' => $this->allowedStatusActions($finding, $engagement),
         ]);
     }
@@ -555,7 +567,7 @@ class FindingController extends Controller
 
         if ($role === 'PROJECT_MANAGER'
             && $finding['status'] === 'SUBMITTED'
-            && (int) $engagement['created_by'] === $userId
+            && EngagementModel::managerId($engagement) === $userId
         ) {
             return [
                 'CONFIRMED'      => 'Xác nhận',

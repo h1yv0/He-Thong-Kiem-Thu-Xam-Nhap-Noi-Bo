@@ -18,13 +18,21 @@ class FindingModel extends Model
     }
 
     // Lưu lỗ hổng do Nuclei quét được vào Database
+    public static function pentesterFindingScope(int $id): array
+    {
+        return [
+            "(f.reported_by = :reporter_viewer OR (f.status <> 'DRAFT' AND f.retest_assigned_to = :retest_viewer))",
+            ['reporter_viewer' => $id, 'retest_viewer' => $id],
+        ];
+    }
+
     public function visibleFindings(
         array $user,
         ?int $engagementId = null,
         ?int $findingId = null
     ): array {
         $access = match ($user['role_code'] ?? '') {
-            'PROJECT_MANAGER' => 'e.created_by = :viewer',
+            'PROJECT_MANAGER' => '(e.created_by = :viewer OR e.managed_by = :manager_viewer)',
             'PENTESTER' => 'EXISTS (
                 SELECT 1 FROM dbo.pentester_assignments AS a
                 WHERE a.engagement_id = f.engagement_id AND a.pentester_id = :viewer
@@ -47,9 +55,13 @@ class FindingModel extends Model
 
         $params = ['viewer' => (int) $user['user_id']];
 
+        if ($user['role_code'] === 'PROJECT_MANAGER') {
+            $params['manager_viewer'] = $params['viewer'];
+        }
         if ($user['role_code'] === 'PENTESTER') {
-            $access .= " AND (f.status <> 'DRAFT' OR f.reported_by = :draft_owner)";
-            $params['draft_owner'] = $params['viewer'];
+            [$findingScope, $findingParams] = self::pentesterFindingScope($params['viewer']);
+            $access .= " AND {$findingScope}";
+            $params += $findingParams;
         } else {
             $access .= " AND f.status <> 'DRAFT'";
         }
@@ -65,9 +77,10 @@ class FindingModel extends Model
         }
 
         return $this->query(
-            "SELECT f.*, e.name AS engagement_name, u.full_name AS reporter_name
+            "SELECT f.*, e.name AS engagement_name, s.target AS affected_target, u.full_name AS reporter_name
              FROM dbo.findings AS f
              JOIN dbo.engagements AS e ON e.engagement_id = f.engagement_id
+             LEFT JOIN dbo.scope_items AS s ON s.scope_id = f.scope_id
              LEFT JOIN dbo.users AS u ON u.user_id = f.reported_by
              WHERE {$access}
              ORDER BY f.created_at DESC, f.finding_id DESC",

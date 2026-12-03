@@ -31,6 +31,11 @@
                       rows="4" required maxlength="4000"><?= e($finding['description'] ?? '') ?></textarea>
         </div>
 
+        <div class="col-12">
+            <label for="edit-recommendation" class="form-label">Khuyến nghị khắc phục</label>
+            <textarea id="edit-recommendation" name="recommendation" class="form-control" rows="3" maxlength="4000"><?= e($finding['recommendation'] ?? '') ?></textarea>
+        </div>
+
         <?php if ($evidences !== []): ?>
             <fieldset class="col-12">
                 <legend class="form-label">Bằng chứng đã đính kèm</legend>

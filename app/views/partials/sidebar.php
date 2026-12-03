@@ -19,7 +19,7 @@ function navActive(string $prefix, string $currentUrl): string {
     <ul class="nav flex-column">
         <li class="nav-item">
             <a class="nav-link <?= navActive('dashboard', $currentUrl) ?>" href="<?= BASE_URL ?>/index.php?url=dashboard">
-                <i class="fa-solid fa-gauge-high"></i>Dashboard
+                <i class="fa-solid fa-gauge-high"></i><?= $role === 'ASSET_OWNER' ? 'Việc khắc phục của tôi' : 'Dashboard' ?>
             </a>
         </li>
 
@@ -54,7 +54,7 @@ function navActive(string $prefix, string $currentUrl): string {
             </li>
         <?php endif; ?>
 
-        <?php if (in_array($role, ['PROJECT_MANAGER','APPROVER','PENTESTER','ASSET_OWNER'], true)): ?>
+        <?php if (in_array($role, ['PROJECT_MANAGER','APPROVER','PENTESTER'], true)): ?>
             <li class="nav-item">
                 <a class="nav-link <?= navActive('finding', $currentUrl) ?>" href="<?= BASE_URL ?>/index.php?url=finding/index">
                     <i class="fa-solid fa-bug"></i>Findings

@@ -104,12 +104,15 @@ BEGIN
     DECLARE @eng INT = ((@i - 1) % 4) + 1;              -- rải đều engagement 1-4
     DECLARE @sev VARCHAR(10) = (SELECT s FROM (SELECT s, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) rn FROM @severities) x WHERE rn = ((@i - 1) % 5) + 1);
     DECLARE @stt VARCHAR(20) = (SELECT st FROM (SELECT st, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) rn FROM @statuses) x WHERE rn = ((@i - 1) % 6) + 1);
-    DECLARE @reporter INT = CASE WHEN @i % 3 = 0 THEN 6 WHEN @i % 2 = 0 THEN 5 ELSE 4 END;
+    DECLARE @reporter INT = CASE @eng WHEN 1 THEN 4 WHEN 2 THEN 5 WHEN 3 THEN 4 ELSE 4 END;
+    DECLARE @scopeId INT = (SELECT MIN(scope_id) FROM dbo.scope_items WHERE engagement_id = @eng AND is_excluded = 0);
+    IF @eng = 1 SET @stt = 'CLOSED';
+    IF @eng = 4 SET @stt = 'DRAFT';
 
     INSERT INTO dbo.findings (engagement_id, scope_id, reported_by, title, description, recommendation, severity, status, cwe, owasp_category)
     VALUES (
         @eng,
-        NULL,
+        @scopeId,
         @reporter,
         N'Finding demo #' + CAST(@i AS NVARCHAR(5)) + N' - ' +
             CASE @sev WHEN 'CRITICAL' THEN N'SQL Injection tại form đăng nhập'
@@ -156,18 +159,23 @@ END
 GO
 
 /* -------------------- 9. REMEDIATIONS (cho các Finding ở trạng thái REMEDIATION/READY_FOR_RETEST/CLOSED) -------------------- */
-INSERT INTO dbo.remediations (finding_id, asset_owner_id, description, status)
-SELECT finding_id,
-       7,  -- gán demo cho Asset Owner HR
-       N'Đang xử lý theo khuyến nghị của Pentester.',
-       CASE status
+INSERT INTO dbo.remediations (finding_id, asset_owner_id, description, status, retest_result)
+SELECT f.finding_id, owner.user_id,
+       CASE WHEN f.status = 'REMEDIATION' THEN N'Đang xử lý theo khuyến nghị của Pentester.'
+            ELSE N'Đã ghi nhận bản sửa mẫu.' END,
+       CASE f.status
             WHEN 'REMEDIATION'       THEN 'IN_PROGRESS'
             WHEN 'READY_FOR_RETEST'  THEN 'FIXED'
             WHEN 'CLOSED'            THEN 'FIXED'
             ELSE 'IN_PROGRESS'
-       END
-FROM dbo.findings
-WHERE status IN ('REMEDIATION','READY_FOR_RETEST','CLOSED');
+       END,
+       CASE WHEN f.status = 'CLOSED' THEN 'PASS' END
+FROM dbo.findings f
+JOIN dbo.engagements e ON e.engagement_id = f.engagement_id
+CROSS APPLY (SELECT TOP 1 u.user_id FROM dbo.users u JOIN dbo.roles r ON r.role_id = u.role_id
+             WHERE r.role_code = 'ASSET_OWNER' AND u.status = 'ACTIVE' AND u.department = e.department
+             ORDER BY u.user_id) owner
+WHERE f.status IN ('REMEDIATION','READY_FOR_RETEST','CLOSED');
 GO
 
 /* -------------------- 10. AUDIT_LOGS (một số log mẫu) -------------------- */

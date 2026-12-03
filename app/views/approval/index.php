@@ -67,6 +67,20 @@
     </div>
 <?php endforeach; ?>
 
+<section class="card-panel mb-3">
+    <h6>Bổ sung Scope chờ bạn duyệt</h6>
+    <?php if ($scopeAdditions === []): ?>
+        <p class="text-muted mb-0">Không có đề xuất bổ sung nào được giao cho bạn.</p>
+    <?php else: ?>
+        <ul class="mb-0">
+            <?php foreach ($scopeAdditions as $addition): ?>
+                <li><a href="<?= e(BASE_URL . '/index.php?url=scopeAddition/review/' . (int) $addition['addition_id']) ?>"><?= e($addition['target']) ?></a>
+                    · <?= e($addition['engagement_name']) ?> · <?= e($addition['department']) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+</section>
+
 <script>
 function confirmReject(id) {
     const form = document.getElementById('approvalForm' + id);

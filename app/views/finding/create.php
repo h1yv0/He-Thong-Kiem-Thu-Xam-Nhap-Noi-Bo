@@ -53,6 +53,11 @@ $backUrl = BASE_URL . '/index.php?url=engagement/show/'
             </div>
 
             <div class="col-12">
+                <label for="finding-recommendation" class="form-label">Khuyến nghị khắc phục</label>
+                <textarea id="finding-recommendation" name="recommendation" class="form-control" rows="3" maxlength="4000"></textarea>
+            </div>
+
+            <div class="col-12">
                 <label for="finding-evidence" class="form-label">Đính kèm bằng chứng</label>
                 <input id="finding-evidence" type="file" name="evidence_file" class="form-control">
             </div>

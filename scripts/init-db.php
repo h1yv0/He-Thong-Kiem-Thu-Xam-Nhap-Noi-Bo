@@ -55,6 +55,11 @@ try {
 
     $db->beginTransaction();
     runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/004_password_reset.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/005_work_ownership.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/006_scope_additions.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/007_engagement_reopen.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/008_scope_addition_evidence.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/009_remediation_work.sql'));
     $db->commit();
 
     // Web uses a dedicated login, never the SQL Server administrator.

@@ -1,8 +1,14 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0"><i class="fa-solid fa-users me-2"></i>Quản lý người dùng</h5>
-    <button class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#userModal" onclick="openCreateModal()">
-        <i class="fa-solid fa-plus me-1"></i>Thêm người dùng
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-primary btn-sm" href="<?= e(BASE_URL . '/index.php?url=user/importExcel') ?>">Nhập Excel</a>
+        <a class="btn btn-outline-primary btn-sm" href="<?= e(BASE_URL . '/index.php?' . http_build_query([
+            'url' => 'user/exportExcel', 'search' => $search, 'role' => $roleFilter, 'status' => $statusFilter,
+        ])) ?>">Xuất Excel</a>
+        <button class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#userModal" onclick="openCreateModal()">
+            <i class="fa-solid fa-plus me-1"></i>Thêm người dùng
+        </button>
+    </div>
 </div>
 
 <div class="card-panel mb-3">
@@ -153,6 +159,7 @@ function openCreateModal() {
     document.getElementById('userModalTitle').innerText = 'Thêm người dùng';
     document.getElementById('userForm').action = '<?= BASE_URL ?>/index.php?url=user/store';
     document.getElementById('userForm').reset();
+    document.getElementById('f_username').readOnly = false;
     document.getElementById('f_password').required = true;
     document.getElementById('pwHint').innerText = '(bắt buộc)';
 }
@@ -164,6 +171,7 @@ function openEditModal(user) {
     document.getElementById('f_username').readOnly = true; // không cho đổi username khi sửa
     document.getElementById('f_email').value = user.email;
     document.getElementById('f_department').value = user.department || '';
+    document.getElementById('f_role_id').value = user.role_id;
     document.getElementById('f_password').required = false;
     document.getElementById('f_password').value = '';
     document.getElementById('pwHint').innerText = '(để trống nếu không đổi)';

@@ -32,8 +32,8 @@ class AssignmentController extends Controller
         $engagementId = (int) $engagementId;
 
         $engagement = $this->engagementModel->find($engagementId);
-        if (!$engagement) {
-            $this->flash('danger', 'Không tìm thấy Engagement.');
+        if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']) {
+            $this->flash('danger', 'Chỉ PM đang phụ trách được phân công.');
             $this->redirect('engagement/index');
         }
         if (!in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)) {
@@ -56,9 +56,10 @@ class AssignmentController extends Controller
         $assignedCount = 0;
         $skippedCount = 0;
 
+        $eligible = array_map('intval', array_column($this->assignmentModel->availablePentesters(), 'user_id'));
         foreach ($pentesterIds as $pentesterId) {
             $pentesterId = (int) $pentesterId;
-            if ($pentesterId <= 0) continue;
+            if (!in_array($pentesterId, $eligible, true)) continue;
 
             if ($this->assignmentModel->isAlreadyAssigned($engagementId, $pentesterId)) {
                 $skippedCount++;
@@ -100,16 +101,19 @@ class AssignmentController extends Controller
         RoleMiddleware::require(['PROJECT_MANAGER']);
         $id = (int) $id;
 
-        $stmt = Database::getConnection()->prepare('SELECT * FROM pentester_assignments WHERE assignment_id = :id');
-        $stmt->execute(['id' => $id]);
+        $stmt = Database::getConnection()->prepare("DELETE a OUTPUT DELETED.engagement_id
+            FROM dbo.pentester_assignments a JOIN dbo.engagements e ON e.engagement_id = a.engagement_id
+            WHERE a.assignment_id = :id AND COALESCE(e.managed_by, e.created_by) = :manager
+              AND e.status IN ('APPROVED', 'IN_PROGRESS')");
+        $stmt->execute(['id' => $id, 'manager' => (int) $this->currentUser()['user_id']]);
         $assignment = $stmt->fetch();
+        $stmt->closeCursor();
 
         if (!$assignment) {
             $this->flash('danger', 'Không tìm thấy phân công.');
             $this->redirect('engagement/index');
         }
 
-        $this->assignmentModel->delete($id);
 
         AuditHelper::log($this->currentUser()['user_id'], 'REMOVE_ASSIGNMENT', 'ASSIGNMENT', $id,
             "Gỡ phân công #{$id} khỏi Engagement #{$assignment['engagement_id']}");

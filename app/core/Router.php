@@ -67,6 +67,15 @@ class Router
             'upload',
             'updatestatus',
             'close',
+            'reopen',
+            'transfer',
+            'assignretest',
+            'previewimport',
+            'confirmimport',
+            'submitscopeaddition',
+            'decidescopeaddition',
+            'withdrawscopeaddition',
+            'updatescopeevidence',
         ];
 
         if (in_array(strtolower($action), $mutations, true)) {
