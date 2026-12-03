@@ -31,16 +31,6 @@ class AssignmentController extends Controller
         Csrf::verify($this->input('csrf_token', ''));
         $engagementId = (int) $engagementId;
 
-        $engagement = $this->engagementModel->find($engagementId);
-        if (!$engagement || EngagementModel::managerId($engagement) !== (int) $this->currentUser()['user_id']) {
-            $this->flash('danger', 'Chỉ PM đang phụ trách được phân công.');
-            $this->redirect('engagement/index');
-        }
-        if (!in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)) {
-            $this->flash('danger', 'Chỉ có thể phân công Pentester khi Engagement đã được Approved.');
-            $this->redirect('engagement/show/' . $engagementId);
-        }
-
         $pentesterIds = $_POST['pentester_ids'] ?? []; // multi-select -> mảng user_id
         $priority = $this->input('priority', 'MEDIUM');
         $deadline = $this->input('deadline') ?: null;
@@ -55,34 +45,59 @@ class AssignmentController extends Controller
 
         $assignedCount = 0;
         $skippedCount = 0;
+        $managerId = (int) $this->currentUser()['user_id'];
+        $db = Database::getConnection();
 
-        $eligible = array_map('intval', array_column($this->assignmentModel->availablePentesters(), 'user_id'));
-        foreach ($pentesterIds as $pentesterId) {
-            $pentesterId = (int) $pentesterId;
-            if (!in_array($pentesterId, $eligible, true)) continue;
-
-            if ($this->assignmentModel->isAlreadyAssigned($engagementId, $pentesterId)) {
-                $skippedCount++;
-                continue; // tránh trùng lặp (đã có UNIQUE constraint ở DB làm lớp bảo vệ thứ 2)
+        try {
+            $db->beginTransaction();
+            $engagement = $this->engagementModel->lockForUpdate($engagementId);
+            if (!$engagement || EngagementModel::managerId($engagement) !== $managerId) {
+                $db->rollBack();
+                $this->flash('danger', 'Chỉ PM đang phụ trách được phân công.');
+                $this->redirect('engagement/index');
+            }
+            if (!in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)) {
+                $db->rollBack();
+                $this->flash('danger', 'Chỉ có thể phân công Pentester khi Engagement đã được Approved.');
+                $this->redirect('engagement/show/' . $engagementId);
             }
 
-            $assignmentId = $this->assignmentModel->insert([
-                'engagement_id' => $engagementId,
-                'pentester_id'  => $pentesterId,
-                'assigned_by'   => $this->currentUser()['user_id'],
-                'priority'      => $priority,
-                'deadline'      => $deadline,
-            ]);
+            $eligible = array_map('intval', array_column($this->assignmentModel->availablePentesters(), 'user_id'));
+            foreach ($pentesterIds as $pentesterId) {
+                $pentesterId = (int) $pentesterId;
+                if (!in_array($pentesterId, $eligible, true)) continue;
 
-            AuditHelper::log($this->currentUser()['user_id'], 'ASSIGN_PENTESTER', 'ASSIGNMENT', $assignmentId,
-                "Phân công Pentester #{$pentesterId} vào Engagement #{$engagementId}");
+                if ($this->assignmentModel->isAlreadyAssigned($engagementId, $pentesterId)) {
+                    $skippedCount++;
+                    continue;
+                }
 
-            $assignedCount++;
-        }
+                $assignmentId = $this->assignmentModel->insert([
+                    'engagement_id' => $engagementId,
+                    'pentester_id'  => $pentesterId,
+                    'assigned_by'   => $managerId,
+                    'priority'      => $priority,
+                    'deadline'      => $deadline,
+                ]);
 
-        // Khi đã có Pentester được phân công, Engagement chuyển sang IN_PROGRESS (nếu đang APPROVED)
-        if ($assignedCount > 0 && $engagement['status'] === 'APPROVED') {
-            $this->engagementModel->updateStatus($engagementId, 'IN_PROGRESS');
+                AuditHelper::log($managerId, 'ASSIGN_PENTESTER', 'ASSIGNMENT', $assignmentId,
+                    "Phân công Pentester #{$pentesterId} vào Engagement #{$engagementId}");
+
+                $assignedCount++;
+            }
+
+            // Allow re-submitting an existing assignment to advance an older engagement.
+            if ($assignedCount + $skippedCount > 0 && $engagement['status'] === 'APPROVED') {
+                $this->engagementModel->updateStatus($engagementId, 'IN_PROGRESS');
+            }
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('Không thể phân công Pentester: ' . $exception->getMessage());
+            $this->flash('danger', 'Không thể lưu phân công Pentester.');
+            $this->redirect('engagement/show/' . $engagementId);
         }
 
         if ($assignedCount > 0) {

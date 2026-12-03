@@ -416,12 +416,18 @@ class FindingController extends Controller
             }
 
             $evidences = (new EvidenceModel())->getByFindingId($findingId);
-            $queue = $db->prepare(
-                "UPDATE dbo.scan_result_queue
-                 SET status = 'PENDING', reviewed_by = NULL, reviewed_at = NULL, finding_id = NULL
-                 WHERE finding_id = :id"
-            );
-            $queue->execute(['id' => $findingId]);
+            // The import module is optional on local and older databases.
+            $queueTable = $db->query("SELECT OBJECT_ID(N'dbo.scan_result_queue', N'U')");
+            $queueExists = (int) $queueTable->fetchColumn() > 0;
+            $queueTable->closeCursor();
+            if ($queueExists) {
+                $queue = $db->prepare(
+                    "UPDATE dbo.scan_result_queue
+                     SET status = 'PENDING', reviewed_by = NULL, reviewed_at = NULL, finding_id = NULL
+                     WHERE finding_id = :id"
+                );
+                $queue->execute(['id' => $findingId]);
+            }
 
             $delete = $db->prepare(
                 "DELETE FROM dbo.findings

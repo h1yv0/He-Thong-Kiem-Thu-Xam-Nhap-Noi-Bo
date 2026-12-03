@@ -60,6 +60,8 @@ try {
     runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/007_engagement_reopen.sql'));
     runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/008_scope_addition_evidence.sql'));
     runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/009_remediation_work.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/011_remediation_history.sql'));
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/012_executive_report.sql'));
     $db->commit();
 
     // Web uses a dedicated login, never the SQL Server administrator.

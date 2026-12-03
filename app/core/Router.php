@@ -27,6 +27,10 @@ class Router
         $url = trim($url, '/');
         $parts = $url === '' ? ['dashboard', 'index'] : explode('/', $url);
 
+        if (in_array(strtolower($parts[0]), ['pentestresult', 'discoveryimport'], true)) {
+            $this->abort(404, 'Chức năng nhập kết quả công cụ đã được gỡ.');
+        }
+
         $controllerName = ucfirst($parts[0] ?? 'dashboard') . 'Controller';
         $action = $parts[1] ?? 'index';
         $params = array_slice($parts, 2);
@@ -76,6 +80,8 @@ class Router
             'decidescopeaddition',
             'withdrawscopeaddition',
             'updatescopeevidence',
+            'updatesummary',
+            'updateimpact',
         ];
 
         if (in_array(strtolower($action), $mutations, true)) {

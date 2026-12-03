@@ -6,7 +6,7 @@
     </div>
     <div class="d-flex gap-2">
         <?php
-        $canImportResults = RoleMiddleware::can(['PENTESTER'])
+        $canCreateFinding = RoleMiddleware::can(['PENTESTER'])
             && in_array($engagement['status'], ['APPROVED', 'IN_PROGRESS'], true)
             && in_array(
                 (int) ($_SESSION['user']['user_id'] ?? 0),
@@ -55,24 +55,22 @@
     <?php endif; ?>
 <?php endif; ?>
 
+<?php $canViewReport = RoleMiddleware::can(['PROJECT_MANAGER', 'STAKEHOLDER'])
+    && in_array($engagement['status'], ReportModel::ENGAGEMENT_STATUSES, true); ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item"><button class="nav-link<?= $showFindingsTab || $showScopeTab ? '' : ' active' ?>" data-bs-toggle="tab" data-bs-target="#tab-overview">Overview</button></li>
     <li class="nav-item"><button class="nav-link<?= $showScopeTab ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-scope">Scope (<?= count($scopeItems) ?>)</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-assignments">Assignments (<?= count($assignments) ?>)</button></li>
     <li class="nav-item"><button class="nav-link<?= $showFindingsTab ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-findings">Findings (<?= count($findings) ?>)</button></li>
-    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-reports">Reports</button></li>
+    <?php if ($canViewReport): ?>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-reports">Báo cáo</button></li>
+    <?php endif; ?>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-audit">Audit</button></li>
 </ul>
 
 <div class="tab-content">
     <!-- ================= OVERVIEW ================= -->
     <div class="tab-pane fade<?= $showFindingsTab || $showScopeTab ? '' : ' show active' ?>" id="tab-overview">
-        <?php if ($canImportResults): ?>
-            <div class="d-flex justify-content-end mb-3">
-                <a href="<?= BASE_URL ?>/index.php?url=discoveryImport/index/<?= (int) $engagement['engagement_id'] ?>"
-                   class="btn btn-primary">Nhập ghi nhận từ công cụ</a>
-            </div>
-        <?php endif; ?>
         <div class="card-panel mb-3">
             <div class="row">
                 <div class="col-md-6">
@@ -283,31 +281,16 @@
         </div>
     </div>
 
-    <!-- ================= FINDINGS ================= -->
         <!-- ================= FINDINGS ================= -->
     <div class="tab-pane fade<?= $showFindingsTab ? ' show active' : '' ?>" id="tab-findings">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
             <h5 class="mb-0">Danh sách Findings</h5>
             
-            <?php if ($canImportResults): ?>
-                <div class="d-flex flex-wrap gap-2">
-                    <!-- SỬA: Viết hoa chữ P -->
-                    <a href="<?= BASE_URL ?>/index.php?url=PentestResult/index/<?= (int) $engagement['engagement_id'] ?>"
-                       class="btn btn-primary">
-                       <i class="fa-solid fa-upload me-1"></i> Nhập kết quả Nuclei
-                    </a>
-                    
-                    <!-- THÊM MỚI: Nút Nhập Discovery -->
-                    <a href="<?= BASE_URL ?>/index.php?url=DiscoveryImport/index/<?= (int) $engagement['engagement_id'] ?>"
-                       class="btn btn-info text-white">
-                       <i class="fa-solid fa-network-wired me-1"></i> Nhập Discovery
-                    </a>
-
-                    <a href="<?= BASE_URL ?>/index.php?url=finding/create/<?= (int) $engagement['engagement_id'] ?>"
-                       class="btn btn-success">
-                        <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Tạo Finding
-                    </a>
-                </div>
+            <?php if ($canCreateFinding): ?>
+                <a href="<?= BASE_URL ?>/index.php?url=finding/create/<?= (int) $engagement['engagement_id'] ?>"
+                   class="btn btn-success">
+                    <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Tạo Finding
+                </a>
             <?php endif; ?>
         </div>
         
@@ -315,16 +298,15 @@
         <?php require __DIR__ . '/../finding/_table.php'; ?>
     </div>
 
-    <!-- ================= REPORTS ================= -->
+    <?php if ($canViewReport): ?>
     <div class="tab-pane fade" id="tab-reports">
         <div class="card-panel text-center py-5">
-            <h5 class="mb-3"><i class="fa-solid fa-file-pdf text-danger me-2"></i>Báo cáo Chiến dịch</h5>
-            <p class="text-muted mb-4">Hệ thống đã tổng hợp dữ liệu lỗ hổng của chiến dịch này.</p>
             <a href="<?= BASE_URL ?>/index.php?url=report/view/<?= $engagement['engagement_id'] ?>" class="btn btn-primary">
-                <i class="fa-solid fa-chart-pie me-1"></i> Xem Báo Cáo Tổng Hợp
+                <i class="fa-solid fa-chart-pie me-1" aria-hidden="true"></i> Xem báo cáo Engagement
             </a>
         </div>
     </div>
+    <?php endif; ?>
 
     <!-- ================= AUDIT ================= -->
     <div class="tab-pane fade" id="tab-audit">
