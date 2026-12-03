@@ -29,9 +29,10 @@ class AuthController extends Controller
         $this->render('auth/login', [
             'locked' => isset($_GET['locked']),
             'error'  => $_SESSION['login_error'] ?? null,
+            'notice' => $_SESSION['login_notice'] ?? null,
         ], layout: null);
 
-        unset($_SESSION['login_error']);
+        unset($_SESSION['login_error'], $_SESSION['login_notice']);
     }
 
     public function doLogin(): void
@@ -58,6 +59,7 @@ class AuthController extends Controller
 
         session_regenerate_id(true);
         unset($_SESSION['csrf_token']);
+        $_SESSION['password_fingerprint'] = hash('sha256', $user['password_hash']);
 
         // Lưu thông tin cần thiết vào session (KHÔNG lưu password_hash vào session)
         $_SESSION['user'] = [

@@ -33,6 +33,35 @@ class UserModel extends Model
         );
     }
 
+    public function issuePasswordReset(string $email, string $digest): ?string
+    {
+        $row = $this->queryOne(
+            "UPDATE dbo.users
+             SET password_reset_digest = :digest,
+                 password_reset_expires_at = DATEADD(minute, 15, SYSUTCDATETIME())
+             OUTPUT inserted.email
+             WHERE email = :email AND status = 'ACTIVE'
+               AND (password_reset_expires_at IS NULL
+                    OR password_reset_expires_at <= DATEADD(minute, 14, SYSUTCDATETIME()))",
+            ['digest' => $digest, 'email' => $email]
+        );
+        return $row['email'] ?? null;
+    }
+
+    public function consumePasswordReset(string $digest, string $passwordHash): ?int
+    {
+        $row = $this->queryOne(
+            "UPDATE dbo.users
+             SET password_hash = :password_hash, updated_at = SYSDATETIME(),
+                 password_reset_digest = NULL, password_reset_expires_at = NULL
+             OUTPUT inserted.user_id
+             WHERE password_reset_digest = :digest AND status = 'ACTIVE'
+               AND password_reset_expires_at > SYSUTCDATETIME()",
+            ['digest' => $digest, 'password_hash' => $passwordHash]
+        );
+        return $row === null ? null : (int) $row['user_id'];
+    }
+
     /**
      * Danh sách user có search + filter + phân trang (dùng cho trang User Management).
      *

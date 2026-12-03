@@ -16,6 +16,10 @@ class AuthMiddleware
     private static array $publicRoutes = [
         'auth/login',
         'auth/doLogin',
+        'passwordReset/index',
+        'passwordReset/store',
+        'passwordReset/form',
+        'passwordReset/update',
     ];
 
     public static function handle(): void
@@ -33,13 +37,15 @@ class AuthMiddleware
 
         // Refresh account state and role so locking/revoking a role takes effect.
         $fresh = (new UserModel())->findWithRole((int) $_SESSION['user']['user_id']);
-        if (!$fresh || $fresh['status'] !== 'ACTIVE') {
+        if (!$fresh || $fresh['status'] !== 'ACTIVE'
+            || !hash_equals(hash('sha256', $fresh['password_hash']), $_SESSION['password_fingerprint'] ?? '')
+        ) {
             $_SESSION = [];
             session_destroy();
             header('Location: ' . BASE_URL . '/index.php?url=auth/login&locked=1');
             exit;
         }
-        unset($fresh['password_hash']);
+        unset($fresh['password_hash'], $fresh['password_reset_digest'], $fresh['password_reset_expires_at']);
         $_SESSION['user'] = $fresh;
     }
 }

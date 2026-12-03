@@ -53,6 +53,10 @@ try {
         echo "Existing database kept; no reseeding or password reset.\n";
     }
 
+    $db->beginTransaction();
+    runBatches($db, file_get_contents(dirname(__DIR__) . '/database/migrations/004_password_reset.sql'));
+    $db->commit();
+
     // Web uses a dedicated login, never the SQL Server administrator.
     $db->exec('USE [master]');
     $passwordLiteral = "'" . str_replace("'", "''", $appPassword) . "'";

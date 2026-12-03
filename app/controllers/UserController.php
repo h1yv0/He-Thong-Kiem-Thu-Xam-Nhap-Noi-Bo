@@ -94,6 +94,8 @@ class UserController extends Controller
         $data = [
             'full_name'  => $this->input('full_name'),
             'email'      => $this->input('email'),
+            'password_reset_digest' => null,
+            'password_reset_expires_at' => null,
             'role_id'    => (int) $this->input('role_id'),
             'department' => $this->input('department'),
             'updated_at' => date('Y-m-d H:i:s'),
@@ -128,7 +130,11 @@ class UserController extends Controller
         }
 
         $newStatus = $user['status'] === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
-        $this->userModel->update($id, ['status' => $newStatus]);
+        $this->userModel->update($id, [
+            'status' => $newStatus,
+            'password_reset_digest' => null,
+            'password_reset_expires_at' => null,
+        ]);
 
         AuditHelper::log($this->currentUser()['user_id'], 'TOGGLE_USER_STATUS', 'USER', $id, "Đổi trạng thái user #{$id} -> {$newStatus}");
         $this->flash('success', "Đã đổi trạng thái tài khoản sang {$newStatus}.");

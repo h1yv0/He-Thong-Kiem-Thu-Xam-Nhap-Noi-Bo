@@ -40,6 +40,8 @@ CREATE TABLE dbo.users (
     username       VARCHAR(50)   NOT NULL UNIQUE,
     email          VARCHAR(150)  NOT NULL UNIQUE,
     password_hash  VARCHAR(255)  NOT NULL,         -- password_hash() output (bcrypt/argon2)
+    password_reset_digest CHAR(64) NULL,
+    password_reset_expires_at DATETIME2 NULL,
     role_id        TINYINT       NOT NULL,
     department     NVARCHAR(100) NULL,             -- IT, HR, Finance, Sales, Infrastructure...
     avatar_path    VARCHAR(255)  NULL,
@@ -53,6 +55,8 @@ CREATE TABLE dbo.users (
 GO
 CREATE INDEX IX_users_role_id ON dbo.users(role_id);
 CREATE INDEX IX_users_status  ON dbo.users(status);
+CREATE UNIQUE INDEX UX_users_password_reset_digest ON dbo.users(password_reset_digest)
+    WHERE password_reset_digest IS NOT NULL;
 GO
 
 /* -------------------------------------------------------------

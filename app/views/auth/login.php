@@ -25,6 +25,9 @@
             <?php if (!empty($error)): ?>
                 <div class="alert alert-danger py-2"><?= e($error) ?></div>
             <?php endif; ?>
+            <?php if (!empty($notice)): ?>
+                <div class="alert alert-success py-2" role="status"><?= e($notice) ?></div>
+            <?php endif; ?>
 
             <form method="post" action="<?= BASE_URL ?>/index.php?url=auth/doLogin">
                 <?= Csrf::field() ?>
@@ -47,7 +50,7 @@
                         <input class="form-check-input" type="checkbox" name="remember" id="remember">
                         <label class="form-check-label small text-light-muted" for="remember">Remember me</label>
                     </div>
-                    <a href="#" class="small text-info" data-bs-toggle="modal" data-bs-target="#forgotModal">Forgot password?</a>
+                    <a href="<?= e(BASE_URL) ?>/index.php?url=passwordReset/index" class="small text-info">Quên mật khẩu?</a>
                 </div>
                 <button type="submit" class="btn btn-danger w-100">
                     <i class="fa-solid fa-right-to-bracket me-1"></i> Đăng nhập
@@ -60,26 +63,5 @@
         </div>
     </div>
 
-    <!-- Forgot password: chỉ UI theo yêu cầu đề bài, chưa xử lý backend thật -->
-    <div class="modal fade" id="forgotModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Quên mật khẩu</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted small">Vui lòng liên hệ Admin hệ thống để được cấp lại mật khẩu.</p>
-                    <input type="email" class="form-control" placeholder="Email đã đăng ký">
-                </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
-                    <button class="btn btn-danger" disabled>Gửi yêu cầu (demo UI)</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -10,6 +10,12 @@ x-app-environment: &app-environment
   APP_DEBUG: "0"
 
 services:
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    restart: unless-stopped
+
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
@@ -48,6 +54,8 @@ services:
     environment:
       <<: *app-environment
       EVIDENCE_ENCRYPTION_KEY: ${EVIDENCE_ENCRYPTION_KEY:-}
+      RESET_SMTP_URL: smtp://mailpit:1025
+      RESET_MAIL_FROM: no-reply@company.local
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
     volumes:
@@ -57,6 +65,8 @@ services:
     depends_on:
       init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ["CMD", "php", "scripts/healthcheck.php"]
       interval: 15s

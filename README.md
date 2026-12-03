@@ -28,13 +28,14 @@ Mở [http://localhost:8080](http://localhost:8080).
 
 Kết quả mong đợi: `db` healthy, `init` Exited (0), `web` healthy. `init` kết thúc thành công là bình thường, không phải container lỗi.
 
-### Ba dịch vụ
+### Dịch vụ Docker
 
 | Dịch vụ | Công việc |
 | --- | --- |
 | `db` | SQL Server 2022 Developer; dữ liệu nằm trong volume `sqlserver_data` |
 | `init` | Chờ SQL Server khỏe, tạo database mới, import schema/seed/views, sinh hash mật khẩu, tạo login `pentest_app` |
 | `web` | PHP 8.3 + Apache + PDO_SQLSRV + ODBC 18; document root là `public`; chỉ mở cổng web trên loopback |
+| `mailpit` | Hộp thư SMTP thử nghiệm nhận email đặt lại mật khẩu, giao diện trên loopback |
 
 SQL Server không publish cổng ra Windows theo mặc định. PHP kết nối bằng hostname dịch vụ `db:1433`, không phải `localhost`. Web không giữ mật khẩu `sa`. Thư mục chuẩn bị cho bằng chứng nằm ngoài document root và dùng volume riêng; module Evidence vẫn chưa triển khai hoàn chỉnh.
 
@@ -54,6 +55,15 @@ Mật khẩu ban đầu: `Password123!` (hoặc giá trị `DEMO_PASSWORD` bạn
 | Stakeholder | `ceo` |
 
 Hai tài khoản `locked.demo` và `disabled.demo` chủ động bị chặn. Thay đổi `DEMO_PASSWORD` sau khi khởi tạo không đổi mật khẩu người dùng cũ; dùng màn hình Admin để đổi. Không thay mật khẩu `MSSQL_SA_PASSWORD` trong `.env` một cách tùy ý khi volume đã tồn tại: SQL Server vẫn giữ mật khẩu đã khởi tạo trước đó.
+
+### Demo quên mật khẩu
+
+1. Cập nhật bằng `docker compose up -d --build`. Dùng lại các tùy chọn `-f` nếu đang chạy với file Compose bổ sung. Dịch vụ `init` áp dụng migration đặt lại mật khẩu trên volume hiện tại.
+2. Mở trang đăng nhập, chọn **Quên mật khẩu?** và nhập email đã đăng ký, ví dụ `pm.tran@company.local`.
+3. Mở hộp thư thử nghiệm tại [http://localhost:8025](http://localhost:8025), chọn thư **Đặt lại mật khẩu** và mở liên kết. Đổi `MAILPIT_PORT` trong `.env` nếu cổng 8025 đang bận.
+4. Nhập mật khẩu mới hai lần và đăng nhập lại. Liên kết hết hạn sau 15 phút hoặc sau khi dùng thành công. Yêu cầu được chấp nhận tiếp theo cho cùng tài khoản sẽ thay thế liên kết cũ.
+
+Mailpit giữ thư trong hộp thư demo. Các địa chỉ mẫu `@company.local` dùng để thử trên máy này. Sau khi cập nhật phiên bản này, các phiên đã mở trước đó cần đăng nhập lại một lần.
 
 ## Kiểm tra trước khi demo
 
