@@ -30,7 +30,7 @@ class Csrf
     public static function verify(string $token): void
     {
         if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token)) {
-            http_response_code(419);
+            header('HTTP/1.1 419 CSRF Token Mismatch');
             die('Phiên làm việc không hợp lệ (CSRF token sai). Vui lòng tải lại trang và thử lại.');
         }
     }

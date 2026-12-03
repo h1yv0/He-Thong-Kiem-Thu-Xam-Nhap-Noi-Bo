@@ -13,6 +13,16 @@
 
 class UploadHelper
 {
+    public static function evidenceDirectory(string $storedPath): string
+    {
+        if (str_starts_with($storedPath, 'uploads/evidence/')) {
+            return __DIR__ . '/../../public/uploads/evidence/';
+        }
+
+        $config = require __DIR__ . '/../../config/database.php';
+        return rtrim($config['upload_path'], '/\\') . DIRECTORY_SEPARATOR;
+    }
+
     /**
      * @return array{success:bool, file_name?:string, file_path?:string, file_type?:string,
      *               file_size?:int, sha256?:string, error?:string}
@@ -53,6 +63,9 @@ class UploadHelper
 
             try {
                 $payload = EvidenceCrypto::encrypt($plaintext);
+            } catch (UnexpectedValueException $exception) {
+                error_log($exception->getMessage());
+                return ['success' => false, 'error' => 'Máy chủ chưa có khóa mã hóa bằng chứng hợp lệ. Vui lòng liên hệ quản trị viên.'];
             } catch (RuntimeException $exception) {
                 error_log($exception->getMessage());
                 return ['success' => false, 'error' => 'Không thể mã hóa bằng chứng.'];

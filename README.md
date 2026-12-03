@@ -20,7 +20,9 @@ docker compose ps -a
 docker compose logs --tail 80 init web
 ```
 
-`setup.ps1` sinh `.env` với hai mật khẩu database ngẫu nhiên, không ghi đè `.env` đang có. `ExecutionPolicy Bypass` chỉ áp dụng cho tiến trình chạy script này, không thay đổi chính sách máy lâu dài. Có thể thay thế bằng cách copy `.env.example` thành `.env` và điền hai mật khẩu khác nhau đủ mạnh, từ 16 ký tự, gồm chữ hoa/thường/số/ký tự đặc biệt. Không giữ giá trị `CHANGE_ME`.
+`setup.ps1` sinh `.env` với hai mật khẩu database ngẫu nhiên và khóa mã hóa bằng chứng. Với `.env` đã có, script bổ sung khóa còn thiếu hoặc đang để trống và giữ các giá trị đã điền. Sau khi bổ sung, chạy `docker compose up -d` với đúng các file Compose của phiên đang chạy để web nhận khóa. Giữ khóa cùng bản sao lưu dữ liệu vì đổi hoặc mất khóa sẽ làm các tệp bằng chứng đã mã hóa bằng khóa cũ không đọc được.
+
+`ExecutionPolicy Bypass` chỉ áp dụng cho tiến trình chạy script này. Nếu tạo `.env` từ `.env.example`, điền hai mật khẩu khác nhau đủ mạnh, từ 16 ký tự, gồm chữ hoa/thường/số/ký tự đặc biệt, rồi chạy `setup.ps1` để bổ sung khóa. Thay các giá trị `CHANGE_ME` bằng mật khẩu đã chọn.
 
 Mở [http://localhost:8080](http://localhost:8080).
 

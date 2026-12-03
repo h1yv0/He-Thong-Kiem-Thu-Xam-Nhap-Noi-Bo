@@ -1,0 +1,11 @@
+name: pentest-mgmt-local
+
+services:
+  init:
+    image: pentest-mgmt-php:local-demo
+  web:
+    image: pentest-mgmt-php:local-demo
+    command: ["apache2-foreground"]
+    volumes: !override
+      - evidence_data:/var/www/html/storage/evidence
+      - scan_data:/var/www/html/storage/scans

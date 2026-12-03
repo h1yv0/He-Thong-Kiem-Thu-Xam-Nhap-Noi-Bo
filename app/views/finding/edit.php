@@ -31,6 +31,23 @@
                       rows="4" required maxlength="4000"><?= e($finding['description'] ?? '') ?></textarea>
         </div>
 
+        <?php if ($evidences !== []): ?>
+            <fieldset class="col-12">
+                <legend class="form-label">Bằng chứng đã đính kèm</legend>
+                <p class="form-text">Chọn tệp cần xóa, sau đó bấm Lưu thay đổi.</p>
+                <?php foreach ($evidences as $evidence): ?>
+                    <?php $evidenceId = (int) $evidence['evidence_id']; ?>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="remove_evidence_ids[]"
+                               id="remove-evidence-<?= $evidenceId ?>" value="<?= $evidenceId ?>">
+                        <label class="form-check-label text-break" for="remove-evidence-<?= $evidenceId ?>">
+                            Xóa <?= e($evidence['file_name']) ?>
+                        </label>
+                    </div>
+                <?php endforeach; ?>
+            </fieldset>
+        <?php endif; ?>
+
         <div class="col-12">
             <label for="edit-evidence" class="form-label">Thêm bằng chứng</label>
             <input id="edit-evidence" name="evidence_file" type="file" class="form-control">

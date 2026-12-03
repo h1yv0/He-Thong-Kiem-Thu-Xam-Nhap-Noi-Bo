@@ -10,4 +10,14 @@ class EvidenceModel extends Model
         $sql = "SELECT * FROM evidence WHERE finding_id = :id";
         return $this->query($sql, ['id' => $findingId]);
     }
+
+    public function deleteForFinding(int $evidenceId, int $findingId): ?string
+    {
+        $deleted = $this->queryOne(
+            'DELETE FROM dbo.evidence OUTPUT DELETED.file_path
+             WHERE evidence_id = :evidence AND finding_id = :finding',
+            ['evidence' => $evidenceId, 'finding' => $findingId]
+        );
+        return $deleted['file_path'] ?? null;
+    }
 }

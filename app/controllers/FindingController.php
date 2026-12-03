@@ -54,6 +54,7 @@ class FindingController extends Controller
         $this->render('finding/edit', [
             'pageTitle' => 'Chỉnh sửa Finding',
             'finding' => $finding,
+            'evidences' => (new EvidenceModel())->getByFindingId($findingId),
         ]);
     }
 
@@ -149,6 +150,16 @@ class FindingController extends Controller
     $description = is_string($_POST['description'] ?? null) ? trim($_POST['description']) : '';
     $severity = $_POST['severity'] ?? null;
     $target = is_string($_POST['target'] ?? null) ? trim($_POST['target']) : '';
+    $selectedIds = $existingId === null ? [] : ($_POST['remove_evidence_ids'] ?? []);
+    $evidenceIds = is_array($selectedIds) ? array_map(
+        static fn($id) => filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]),
+        $selectedIds
+    ) : [false];
+    if (in_array(false, $evidenceIds, true)) {
+        $this->flash('danger', 'Danh sách bằng chứng cần xóa không hợp lệ.');
+        $this->redirect($returnUrl);
+        return;
+    }
 
     if (preg_match('/\A[^\p{Cc}]{1,100}\z/u', $title) !== 1
         || $description === ''
@@ -176,6 +187,7 @@ class FindingController extends Controller
 
     $evidence = null;
     $storedFile = null;
+    $removedPaths = [];
     $file = $_FILES['evidence_file'] ?? null;
 
     if ($file !== null && ($file['error'] ?? null) !== UPLOAD_ERR_NO_FILE) {
@@ -207,7 +219,14 @@ class FindingController extends Controller
                 "UPDATE dbo.findings
                  SET title = :title, description = :description, severity = :severity, updated_at = SYSDATETIME()
                  OUTPUT INSERTED.finding_id
-                 WHERE finding_id = :id AND reported_by = :reporter AND status = 'DRAFT'"
+                 WHERE finding_id = :id AND reported_by = :reporter AND status = 'DRAFT'
+                   AND EXISTS (
+                       SELECT 1 FROM dbo.engagements AS e
+                       JOIN dbo.pentester_assignments AS a ON a.engagement_id = e.engagement_id
+                       WHERE e.engagement_id = findings.engagement_id
+                         AND e.status IN ('APPROVED', 'IN_PROGRESS')
+                         AND a.pentester_id = :pentester
+                   )"
             );
             $update->execute([
                 'title' => $title,
@@ -215,6 +234,7 @@ class FindingController extends Controller
                 'severity' => $severity,
                 'id' => $existingId,
                 'reporter' => $userId,
+                'pentester' => $userId,
             ]);
             $findingId = (int) $update->fetchColumn();
             $update->closeCursor();
@@ -240,6 +260,24 @@ class FindingController extends Controller
 
         if ($findingId < 1) {
             throw new RuntimeException('Không nhận được mã Finding vừa tạo.');
+        }
+
+        if ($evidenceIds !== []) {
+            $evidenceModel = new EvidenceModel();
+            foreach (array_unique($evidenceIds) as $evidenceId) {
+                $path = $evidenceModel->deleteForFinding($evidenceId, $findingId);
+                if ($path === null) {
+                    throw new DomainException('Danh sách bằng chứng đã thay đổi. Vui lòng chọn lại tệp cần xóa.');
+                }
+                $removedPaths[$evidenceId] = $path;
+            }
+            AuditHelper::log(
+                $userId,
+                'DELETE_EVIDENCE',
+                'FINDING',
+                $findingId,
+                'Đã xóa ' . count($removedPaths) . ' tệp bằng chứng khỏi Finding nháp.'
+            );
         }
 
         if ($evidence !== null) {
@@ -280,13 +318,30 @@ class FindingController extends Controller
             error_log('Không thể dọn tệp bằng chứng sau khi lưu Finding thất bại.');
         }
 
-        error_log('Không thể tạo Finding: ' . $exception->getMessage());
-        $this->flash('danger', 'Không thể lưu Finding. Vui lòng tải lại trang và thử lại.');
+        if ($exception instanceof DomainException) {
+            $this->flash('danger', $exception->getMessage());
+        } else {
+            error_log('Không thể lưu Finding: ' . $exception->getMessage());
+            $this->flash('danger', 'Không thể lưu Finding. Vui lòng tải lại trang và thử lại.');
+        }
         $this->redirect($returnUrl);
         return;
     }
 
-    $this->flash('success', 'Đã lưu Finding.');
+    $cleanupFailed = false;
+    foreach ($removedPaths as $evidenceId => $path) {
+        $file = UploadHelper::evidenceDirectory($path) . basename($path);
+        if (is_file($file) && !unlink($file)) {
+            error_log('Không thể dọn tệp bằng chứng #' . $evidenceId . ' của Finding #' . $findingId);
+            $cleanupFailed = true;
+        }
+    }
+
+    if ($cleanupFailed) {
+        $this->flash('warning', 'Đã lưu Finding và bỏ đính kèm. Quản trị viên cần dọn tệp còn sót trong bộ lưu trữ.');
+    } else {
+        $this->flash('success', $removedPaths === [] ? 'Đã lưu Finding.' : 'Đã lưu Finding và xóa bằng chứng đã chọn.');
+    }
     $this->redirect('finding/show/' . $findingId);
 }
 

@@ -60,7 +60,7 @@ final class EvidenceCrypto
         $key = $configuredKey === false ? false : base64_decode($configuredKey, true);
 
         if ($key === false || strlen($key) !== 32) {
-            throw new RuntimeException('Khóa mã hóa bằng chứng chưa được cấu hình đúng.');
+            throw new UnexpectedValueException('Khóa mã hóa bằng chứng chưa được cấu hình đúng.');
         }
 
         return $key;

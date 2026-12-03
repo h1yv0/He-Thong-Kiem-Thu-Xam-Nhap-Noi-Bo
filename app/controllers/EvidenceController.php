@@ -27,13 +27,18 @@ class EvidenceController extends Controller
         $userId = (int) $this->currentUser()['user_id'];
         $engagementId = (int) $finding['engagement_id'];
 
-        if (!(new AssignmentModel())->isAlreadyAssigned($engagementId, $userId)) {
+        $engagement = (new EngagementModel())->find($engagementId);
+        if ($finding['status'] !== 'DRAFT'
+            || (int) $finding['reported_by'] !== $userId
+            || !in_array($engagement['status'] ?? null, ['APPROVED', 'IN_PROGRESS'], true)
+            || !(new AssignmentModel())->isAlreadyAssigned($engagementId, $userId)
+        ) {
             AuditHelper::log(
                 $userId,
                 'ACCESS_DENIED',
                 'FINDING',
                 $findingId,
-                'Upload bằng chứng bị từ chối vì Pentester chưa được phân công.'
+                'Upload bằng chứng bị từ chối do quyền hoặc trạng thái của Finding.'
             );
 
             http_response_code(403);
@@ -151,14 +156,8 @@ class EvidenceController extends Controller
             return;
         }
 
-        $config = require __DIR__ . '/../../config/database.php';
         $storedPath = $evidence['file_path'];
-
-        $directory = str_starts_with($storedPath, 'uploads/evidence/')
-            ? __DIR__ . '/../../public/uploads/evidence'
-            : $config['upload_path'];
-
-        $root = realpath($directory);
+        $root = realpath(UploadHelper::evidenceDirectory($storedPath));
         $path = $root === false
             ? false
             : realpath($root . DIRECTORY_SEPARATOR . basename($storedPath));
